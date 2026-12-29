@@ -32,6 +32,8 @@ export interface MemoriesOptions {
   scopes: Scopes;
   plugins: () => Plugins;
   projects: Projects;
+  /** The only ones that the job of a scope may use, if there are fewer. */
+  only?: (scope: Scope) => Promise<Id[] | undefined>;
 }
 
 /** Every item, page after page. */
@@ -84,8 +86,11 @@ export class Memories {
     const { agentId } = this.options.scopes.check(scope);
     if (agentId === undefined) return [];
     const { projectId } = await this.options.projects.around(scope);
-    return (await this.list(scope)).filter(({ id, kind, agentIds }) =>
-      kind === 'project' ? id === projectId : agentIds.includes(agentId),
+    const only = await this.options.only?.(scope);
+    return (await this.list(scope)).filter(
+      ({ id, kind, agentIds }) =>
+        (kind === 'project' ? id === projectId : agentIds.includes(agentId)) &&
+        (only === undefined || only.includes(id)),
     );
   }
 
@@ -106,11 +111,17 @@ export class Memories {
       scope.agentId === undefined ? undefined : (await this.forAgent(scope)).map(({ id }) => id);
     const within = (allowed: Id[] | undefined, item: Pick<MemoryItem, 'layer' | 'ownerId'>) =>
       allowed === undefined || allowed.includes(memoryOf(item));
+    /** Where others can read along, nothing about the person is used, nor anything sensitive. */
+    const usable = async (scope: Scope, allowed: Id[] | undefined) => {
+      const open = scope.agentId !== undefined && (await this.options.only?.(scope)) !== undefined;
+      return (item: MemoryItem) =>
+        within(allowed, item) && !(open && (isAboutYou(item) || item.sensitive));
+    };
     const check = async (scope: Scope, id: Id) => {
       const allowed = await ids(scope);
       if (allowed === undefined) return;
       const item = (await everything(memory, scope)).find((one) => one.id === id);
-      if (!item || !within(allowed, item)) {
+      if (!item || !(await usable(scope, allowed))(item)) {
         throw new PluginFailure('not_found', 'That memory does not exist.');
       }
     };
@@ -129,12 +140,12 @@ export class Memories {
         const wanted = allowed && from ? from.filter((id) => allowed.includes(id)) : allowed;
         const found = await memory.recall(scope, about, limit, wanted ?? from);
         // Also when the plugin does not know that there can be several.
-        return found.filter((item) => within(wanted, item));
+        return found.filter(await usable(scope, wanted));
       },
       list: async (scope, filter) => {
         const allowed = await ids(scope);
         const page = await memory.list(scope, filter);
-        return { ...page, items: page.items.filter((item) => within(allowed, item)) };
+        return { ...page, items: page.items.filter(await usable(scope, allowed)) };
       },
       update: async (scope, id, text, group) => {
         await check(scope, id);
@@ -151,10 +162,9 @@ export class Memories {
         return memory.import(scope, items);
       },
       export: (scope) => {
-        const allowed = ids(scope);
         return (async function* () {
-          for await (const item of memory.export(scope))
-            if (within(await allowed, item)) yield item;
+          const fits = await usable(scope, await ids(scope));
+          for await (const item of memory.export(scope)) if (fits(item)) yield item;
         })();
       },
     };

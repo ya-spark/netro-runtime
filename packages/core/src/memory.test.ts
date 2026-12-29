@@ -15,9 +15,12 @@ let folder: DataFolder;
 let runtime: NetroRuntime;
 /** What the product was asked about limits. */
 let asked: { chatId?: string; projectId?: string }[];
+/** The memories that the product leaves to a job that others can read. */
+let left: string[] | undefined;
 
 beforeEach(async () => {
   asked = [];
+  left = undefined;
   folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
   const packages = async (path: string) => {
     const root = fileURLToPath(new URL(path, import.meta.url));
@@ -32,6 +35,7 @@ beforeEach(async () => {
         asked.push(about);
         return undefined;
       },
+      memories: async () => left,
     },
     packages: [
       ...(await packages('../test-plugins/good/')).filter((i) => !ours.includes(i.manifest.type)),
@@ -110,6 +114,37 @@ test('nothing is saved once learning is turned off', async () => {
   await say('[{"text": "Likes green tea", "about": "user"}]');
   await runtime.learner.stop();
   expect(await remembered()).toEqual([]);
+});
+
+test('work that others can read uses only what may be shared', async () => {
+  const job = await say('Good morning');
+  const memory = await runtime.plugins.use('memory');
+  const at = new Date().toISOString();
+  const source = { type: 'person' as const, id: 'owner', at };
+  const keep = (text: string, more: object) =>
+    memory.save(person(), {
+      text,
+      layer: 'user',
+      ownerId: 'owner',
+      source,
+      sensitive: false,
+      ...more,
+    });
+  await keep('Tea is in the kitchen', {});
+  await keep('Tea is what the user likes', { group: 'About you' });
+  await keep('Tea is bad for the asthma', { sensitive: true });
+  await keep('Tea for the secret party', { layer: 'agent', ownerId: job.agentId });
+
+  const own = runtime.memories.guard(memory);
+  const scope = runtime.scopes.make({ workspaceId: 'home', agentId: job.agentId, jobId: job.id });
+  const seen = async () => (await own.list(scope, {})).items.map(({ text }) => text).sort();
+  expect(await seen()).toHaveLength(4);
+  left = ['shared'];
+  expect(await seen()).toEqual(['Tea is in the kitchen']);
+  expect((await own.recall(scope, 'tea', 9)).map(({ text }) => text)).toEqual(await seen());
+  const [secret] = (await memory.list(person(), {})).items.filter(({ layer }) => layer === 'agent');
+  await expect(own.delete(scope, secret!.id)).rejects.toThrow('does not exist');
+  expect((await runtime.memories.forAgent(scope)).map(({ id }) => id)).toEqual(['shared']);
 });
 
 test('what is remembered in one project does not appear in another', async () => {

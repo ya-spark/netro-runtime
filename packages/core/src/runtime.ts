@@ -69,6 +69,12 @@ export interface Product {
   steps?: Steps;
   /** What the agent of a scope is told about the person, and the rules they gave it. */
   profile?(scope: Scope): Promise<string>;
+  /**
+   * The only memories that the job of a scope may use, of those its agent has. With nothing given
+   * back, all of them. It is for work that others can read, such as in a channel of a team, so
+   * nothing sensitive and nothing about the person is used from them either.
+   */
+  memories?(scope: Scope): Promise<Id[] | undefined>;
   /** Puts the product's own tools beside those of the gateways. They go through the gate too. */
   beside?(gateways: Gateways): Gateways;
   /** What one of those tools does, in the words of a permission rule. */
@@ -220,6 +226,7 @@ export class NetroRuntime {
       scopes,
       plugins: () => this.plugins,
       projects: this.projects,
+      ...(product.memories && { only: (scope) => product.memories!(scope) }),
     });
     this.backups = new BackupService({
       db,
