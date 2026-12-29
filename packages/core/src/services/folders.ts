@@ -27,7 +27,7 @@ import {
 import type { ActivityLog } from '../data/activity.js';
 import type { Database } from '../data/database.js';
 import { jobFor } from './chat-files.js';
-import { Commands } from './commands.js';
+import { Commands, type CommandSandbox } from './commands.js';
 import { choosable, isGit, isSecret, locate, type Place } from './folder-paths.js';
 import type { Gate } from './gate.js';
 import type { Scopes } from './scopes.js';
@@ -39,6 +39,8 @@ export interface FoldersOptions {
   gate: () => Gate;
   /** The runtime's own data, which no agent ever reaches. */
   own: string;
+  /** Where commands run, if the product has one. */
+  sandbox?: CommandSandbox;
 }
 
 /** What the actions here are called in rules and in the history. */
@@ -74,7 +76,7 @@ const number = (description: string) => ({ type: 'integer', description });
 
 const changing = ['folder_write', 'folder_edit', 'folder_move', 'folder_delete'];
 
-function toolInfos(folders: AgentFolder[]): ToolInfo[] {
+function toolInfos(folders: AgentFolder[], sandbox?: string): ToolInfo[] {
   const places = folders.map(({ path }) => path).join(', ');
   const untrusted = folders.some(({ trusted }) => !trusted);
   const about =
@@ -170,13 +172,20 @@ function toolInfos(folders: AgentFolder[]): ToolInfo[] {
       make(
         'run_command',
         'run',
-        `Runs a command with ${shell}, in: ${shells.join(', ')}. The user is asked first, unless they allowed exactly this command before, so keep to one plain command. Nobody can type an answer to it, and it is ended when it is done or takes too long.`,
+        `Runs a command with ${shell}, in: ${shells.join(', ')}. The user is asked first, unless they allowed exactly this command before, so keep to one plain command. Nobody can type an answer to it, and it is ended when it is done or takes too long.${sandbox === undefined ? '' : ` It runs in a sandbox. ${sandbox}`}`,
         {
           command: text('The command.'),
           path: text(`The folder to run it in. Leave out for the first one.`),
           seconds: number(
             `How long it may take. ${usualSeconds} if left out, and at most ${mostSeconds}.`,
           ),
+          ...(sandbox !== undefined && {
+            outside: {
+              type: 'boolean',
+              description:
+                'Run it without the sandbox. Only if it cannot work inside. The user is asked about this on its own.',
+            },
+          }),
         },
         ['command'],
       ),
@@ -272,7 +281,8 @@ export class Folders {
         const others = await gateways.toolsFor(scope);
         const { folders } = await this.usable(scope);
         if (folders.length === 0) return others;
-        return [...toolInfos(folders), ...others.filter(({ name }) => !(name in words))];
+        const sandbox = await this.options.sandbox?.about();
+        return [...toolInfos(folders, sandbox), ...others.filter(({ name }) => !(name in words))];
       },
       call: async (scope, call) => {
         if (!(call.tool in words)) return gateways.call(scope, call);
@@ -519,12 +529,17 @@ export class Folders {
         if (!shell) throw noCommands();
         const place = given['path'] === undefined ? { folder: shell, path: shell.path } : first;
         const seconds = Math.min(whole(given['seconds'], usualSeconds), mostSeconds);
+        const { sandbox } = this.options;
+        // With a sandbox, a person always sees whether a command runs in it.
+        const outside =
+          sandbox && (given['outside'] === true || (await sandbox.about()) === undefined);
         return {
           effect: 'run',
-          summary: `Run "${command}" in ${place.path}`,
+          summary: `Run "${command}" in ${place.path}${outside ? ', outside the sandbox' : ''}`,
           places: [place],
-          details: { command, path: place.path, seconds },
-          command,
+          details: { command, path: place.path, seconds, ...(sandbox && { outside: outside! }) },
+          // So a rule for a command in the sandbox is not one for the same command outside of it.
+          command: outside ? `${command} (outside the sandbox)` : command,
           run: async (details) => {
             const now = await again(details, 'path', place);
             if (!now.folder.commands) throw noCommands();
@@ -535,6 +550,7 @@ export class Folders {
               command: wanted,
               folder: now.path,
               seconds: Math.min(whole(details['seconds'], usualSeconds), mostSeconds),
+              ...(sandbox && !outside && { sandbox }),
             });
           },
         };

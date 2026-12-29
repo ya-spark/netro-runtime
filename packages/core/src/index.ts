@@ -37,6 +37,7 @@ export type { Connections } from './services/connections.js';
 export type { Costs } from './services/costs.js';
 export type { EventHub } from './services/events.js';
 export type { Questions } from './services/questions.js';
+export type { CommandSandbox } from './services/commands.js';
 export type { Folders } from './services/folders.js';
 export { isSecret } from './services/folder-paths.js';
 export type { Gate } from './services/gate.js';
