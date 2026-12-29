@@ -93,3 +93,15 @@ await runtime.jobs.send(person, { agentId, projectId, text: 'Look at the tests' 
 - **What is remembered about a project** is seen only by jobs in it, whichever agent does them. Facts about the person still go to the shared memory.
 - **Deleting a project** deletes its memory. Its chats stay.
 - `runtime.projects.chats` lists its chats, and `runtime.memories.list` has its memory with the kind `project`.
+
+## Gateways of others
+
+`runtime.connections.others()` lists the kinds of gateways that someone else makes and the owner can add, such as n8n. Show them with a box for the address, and add one with:
+
+```ts
+await runtime.connections.add(scope, { name: 'n8n', url: 'http://localhost:5678', otherGateway: 'n8n' });
+```
+
+It is then a server like any other that the owner added. Put it into a gateway, and link that to an agent beside your own gateways. Only the tools that we know are offered, and a workflow is run only after a person was asked.
+
+The kinds come from Netro Gateway. To use others, give a list as `otherGateways`.

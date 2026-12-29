@@ -118,6 +118,8 @@ export interface ToolServer {
   description: string;
   /** True for an MCP server the owner added. Any other is a tool pack, added as a plugin. */
   added: boolean;
+  /** Which kind of other gateway it is, if it is one. */
+  otherGateway?: string;
   tools: { name: string; description: string; effect?: ToolEffect }[];
   problem?: string;
   /** For a server that needs an account. */
@@ -128,6 +130,15 @@ export interface ToolServer {
     connected: boolean;
     setupUrl?: string;
   };
+}
+
+/** A gateway that someone else makes, such as n8n, which the owner can add by its address. */
+export interface OtherGatewayView {
+  id: string;
+  name: string;
+  description: string;
+  /** An address as the owner would type it. */
+  example: string;
 }
 
 /**

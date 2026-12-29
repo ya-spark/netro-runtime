@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   type DataFolder,
   type NetroRuntime,
+  type OtherGateway,
   type PluginPackage,
   readPackages,
 } from '@netro-runtime/core';
@@ -38,6 +39,18 @@ const guarded: PluginPackage = {
   },
 };
 
+/** Described like n8n, and nothing else in the runtime knows about it. */
+const flows: OtherGateway = {
+  id: 'flows',
+  name: 'Flows',
+  description: 'Runs flows.',
+  example: 'http://localhost:1234',
+  ways: [
+    { path: '/mcp', tools: { find: { effect: 'read' }, run: { effect: 'run', untrusted: true } } },
+    { path: '/one/' },
+  ],
+};
+
 beforeEach(async () => {
   folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
   const packages = async (path: string) => {
@@ -48,6 +61,7 @@ beforeEach(async () => {
   start = async () =>
     startRuntime({
       folder,
+      product: { otherGateways: [flows] },
       packages: [
         guarded,
         ...(await packages('../test-plugins/good/')).filter((i) => i.manifest.type !== 'gateways'),
@@ -251,6 +265,94 @@ test('a server the owner added says itself where to sign in', async () => {
 
     await runtime.connections.remove(person(), id);
     expect(tokens.at(-1)).toMatchObject({ token: 'long' });
+  } finally {
+    web.closeAllConnections();
+    web.close();
+  }
+});
+
+test('another gateway takes only a description, and works beside our own', async () => {
+  const web = createServer((request, response) => {
+    let text = '';
+    request.on('data', (part) => (text += part));
+    request.on('end', () => {
+      const { id, method, params } = JSON.parse(text || '{}') as {
+        id?: number;
+        method?: string;
+        params?: { name: string };
+      };
+      if (id === undefined) return response.writeHead(202).end();
+      const results: Record<string, object> = {
+        initialize: {
+          protocolVersion: '2025-06-18',
+          capabilities: { tools: {} },
+          serverInfo: { name: 'flows', version: '1' },
+        },
+        ping: {},
+        'tools/list': {
+          tools: ['find', 'run', 'build'].map((name) => ({
+            name,
+            inputSchema: { type: 'object' },
+          })),
+        },
+        'tools/call': { content: [{ type: 'text', text: `did ${params?.name}` }] },
+      };
+      const result = results[method!];
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(
+        JSON.stringify(
+          result
+            ? { jsonrpc: '2.0', id, result }
+            : { jsonrpc: '2.0', id, error: { code: -32601, message: 'No' } },
+        ),
+      );
+    });
+  });
+  await new Promise<void>((resolve) => web.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(web.address() as AddressInfo).port}`;
+  try {
+    const { connections } = runtime;
+    expect(connections.others()).toMatchObject([{ id: 'flows', example: flows.example }]);
+    const add = (more: object) =>
+      connections.add(person(), { name: 'My flows', url, otherGateway: 'flows', ...more });
+    await expect(add({ otherGateway: 'gone' })).rejects.toMatchObject({ code: 'not_found' });
+    await expect(add({ url: 'nowhere' })).rejects.toMatchObject({ code: 'invalid' });
+    const id = await add({});
+    const listed = (await connections.list(person())).find((item) => item.id === id);
+    expect(listed).toMatchObject({
+      otherGateway: 'flows',
+      description: `${url}/mcp`,
+      // "build" was not checked, so it is left out.
+      tools: [
+        { name: 'find', effect: 'read' },
+        { name: 'run', effect: 'run' },
+      ],
+    });
+    expect(listed!.tools).toHaveLength(2);
+    expect(connections.untrusted(id, 'run')).toBe(true);
+    await connections.setEffect(person(), id, 'find', 'change');
+    expect(await connections.effect(id, 'find')).toBe('change');
+    // At an address with its maker's own tools, nothing is known about them.
+    const one = await add({ url: `${url}/one/find` });
+    expect(await connections.effect(one, 'find')).toBe('erase');
+
+    const gateways = await runtime.plugins.use('gateways');
+    const ours = await gateways.save(person(), {
+      name: 'Ours',
+      tools: [{ pluginId: 'example-tools' }],
+    });
+    const theirs = await gateways.save(person(), { name: 'Flows', tools: [{ pluginId: id }] });
+    const both = await agent('Both', [ours.id, theirs.id]);
+    const names = (await gateways.toolsFor(both)).map(({ name }) => name);
+    expect(names).toEqual(expect.arrayContaining(['echo', 'find', 'run']));
+    const call = { id: 'run-1', tool: 'run', input: {} };
+    // Running a flow asks, although finding one does not.
+    const asked = await gateways.call(both, call).then(
+      () => undefined,
+      (error: { approvalId: string }) => error.approvalId,
+    );
+    await runtime.gate.answer(person(), asked!, 'allow');
+    await expect(gateways.call(both, call)).resolves.toBe('did run');
   } finally {
     web.closeAllConnections();
     web.close();

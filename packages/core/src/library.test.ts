@@ -64,6 +64,11 @@ test('a plugin is read, added and deleted without touching a file', async () => 
   expect(ids()).not.toContain('my-tool');
 });
 
+test('a plugin cannot pass for something the owner typed', async () => {
+  const bytes = zip({ 'netro.plugin.json': manifest({ author: { name: 'Added by you' } }) });
+  await expect(runtime.library.fromFile(person(), bytes)).rejects.toThrow('cannot say');
+});
+
 /** A plugin in code, that starts or does not. Its only model has the name of its version. */
 const coded = (version: string, author = 'Someone', dataVersion = 1, first = '') =>
   zip({

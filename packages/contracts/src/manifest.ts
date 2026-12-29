@@ -187,6 +187,8 @@ export interface Manifest {
   permissions: Permissions;
   /** JSON Schema. The core draws the settings form from it. */
   settings?: { [key: string]: Json } | undefined;
+  /** The id of the other gateway it is, such as "n8n". Believed only for one the owner added. */
+  otherGateway?: string | undefined;
   /** For a tool server that needs an account. */
   signIn?: SignInSpec | undefined;
   /** What its tools do. Believed only for a package that comes with the product. */
@@ -233,6 +235,7 @@ const manifest = z
     ),
     permissions,
     settings: z.record(z.string(), z.json()).optional(),
+    otherGateway: text.optional(),
     signIn: signIn.optional(),
     tools: z.record(z.string(), toolFacts).optional(),
     dataVersion: z.int().min(1),

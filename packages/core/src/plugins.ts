@@ -9,6 +9,7 @@ import {
   type PluginType,
   singleTypes,
 } from '@netro-runtime/contracts';
+import type { ToolFacts } from '@netro-gateway/core';
 import { isolated } from './isolated.js';
 import { mcpTools } from './mcp-tools.js';
 import type { Questions } from './services/questions.js';
@@ -44,6 +45,8 @@ export interface PluginsOptions {
    * `renew`, what it got last was refused.
    */
   signIn?: (pluginId: string, signInId: Id, renew: boolean) => Promise<Record<string, string>>;
+  /** The only tools of a server to offer. With nothing given back, all of them. */
+  only?: (item: PluginPackage) => Record<string, ToolFacts> | undefined;
   /** Shows a person what a tool server asks during a call. */
   ask?: Questions['ask'];
   onState?: (plugin: StateChange, state: PluginState, problem?: string) => void;
@@ -380,7 +383,15 @@ export class Plugins {
         signInId === undefined ? {} : ((await this.options.signIn?.(id, signInId, renew)) ?? {});
       const { ask } = this.options;
       const { folder } = item;
-      return mcpTools(entry.mcp, { name, folder, environment, onCrash, ...(ask && { ask }) });
+      const only = this.options.only?.(item);
+      return mcpTools(entry.mcp, {
+        name,
+        folder,
+        environment,
+        onCrash,
+        ...(only && { only }),
+        ...(ask && { ask }),
+      });
     }
     const url = entryUrl(item);
     if (!item.bundled) return isolated(type, url, { onCrash, stopWithin: this.limits.stop / 2 });

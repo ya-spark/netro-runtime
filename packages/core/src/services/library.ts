@@ -309,6 +309,10 @@ export class Library {
     }
     const item = await readPackage(folder, { bundled: false });
     if (!('manifest' in item)) throw bad(item.problems.join(' '));
+    // It would be trusted like an address that the owner typed.
+    if (item.manifest.author.name === addedBy) {
+      throw bad(`A plugin cannot say that its author is "${addedBy}".`);
+    }
     const { id, type, name, description, author, version, permissions } = item.manifest;
     const before = this.updates(item);
     this.read_.set(token, item);
@@ -354,7 +358,7 @@ export class Library {
     if (!here) return undefined;
     const now = here.manifest;
     // It gets the keys and data of the one before, so nothing else may take that one's place.
-    const same = now.type === type && now.author.name === author.name && author.name !== addedBy;
+    const same = now.type === type && now.author.name === author.name;
     if (here.bundled || !same || singleTypes.includes(type)) {
       throw bad('A plugin with this name is installed already. Delete it first.');
     }

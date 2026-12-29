@@ -1,3 +1,4 @@
+import { type OtherGateway, otherGateways } from '@netro-gateway/core';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -119,6 +120,8 @@ export interface Product {
    * call. Without it, the answer is no.
    */
   showsQuestions?: boolean;
+  /** The gateways of others that can be added. Without it, all that Netro Gateway describes. */
+  otherGateways?: OtherGateway[];
   /** Tells the person something that no job is about, such as that a backup failed. */
   tell?(text: string, key: string): Promise<void>;
   /** Checks the owner's password. Without it, what needs one cannot be done. */
@@ -293,6 +296,7 @@ export class NetroRuntime {
       folder: options.folder.plugins,
       packages: options.packages,
       plugins: () => this.plugins,
+      others: product.otherGateways ?? otherGateways,
     });
     this.questions = new Questions({ db, scopes, shown: product.showsQuestions === true });
     this.plugins = new Plugins({
@@ -300,6 +304,7 @@ export class NetroRuntime {
         ask: (scope, question, signal) => this.questions.ask(scope, question, signal),
       }),
       signIn: (pluginId, signInId, renew) => this.connections.keys(pluginId, signInId, renew),
+      only: (item) => this.connections.only(item),
       services: (manifest, dataSet) => this.services(manifest, dataSet),
       guard: (user, used, calls, signInId) => this.guard(user, used, calls, signInId),
       prepare: (manifest, plugin, core, dataSet) => this.prepare(manifest, plugin, core, dataSet),
