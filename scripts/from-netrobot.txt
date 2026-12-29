@@ -1,0 +1,14 @@
+# Which files of netrobot belong to the runtime, for from-netrobot.sh.
+# Changing an old line here changes the whole history that is brought over. Only add new ones.
+packages/
+plugins/agents/
+plugins/framework/
+plugins/gateways/
+plugins/memory/
+plugins/models/
+plugins/runtime/
+plugins/safety/
+eslint/plugin-imports.js
+eslint/plugin-imports.test.js
+LICENSE
+tsconfig.base.json

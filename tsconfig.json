@@ -1,0 +1,50 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/contracts"
+    },
+    {
+      "path": "packages/plugin-sdk"
+    },
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "plugins/agents/standard"
+    },
+    {
+      "path": "plugins/gateways/builtin"
+    },
+    {
+      "path": "plugins/memory/simple"
+    },
+    {
+      "path": "plugins/memory/builtin"
+    },
+    {
+      "path": "plugins/safety/builtin"
+    },
+    {
+      "path": "plugins/models/claude"
+    },
+    {
+      "path": "plugins/models/bedrock"
+    },
+    {
+      "path": "plugins/models/openai"
+    },
+    {
+      "path": "plugins/models/gemini"
+    },
+    {
+      "path": "plugins/models/ollama"
+    },
+    {
+      "path": "plugins/framework/langgraph"
+    },
+    {
+      "path": "plugins/framework/strands"
+    }
+  ]
+}
