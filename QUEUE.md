@@ -45,6 +45,7 @@ Netro Code can be built on it. NetroBot gets the same with the next update of it
 | R15 Connections from Netro Gateway | Connecting to services, their accounts and what they ask come from `netro-gateway`. G08 there | netro-runtime | R07 | Done |
 | R16 Questions from a service | A product can show what a service asks during a call. G13 in `netro-gateway` | netro-runtime | R15 | Done |
 | R17 Other gateways | The owner can add someone else's gateway, such as n8n, by its address. What is known about each kind comes from `netro-gateway`, or from the product. G14 there | netro-runtime | R15 | Done |
+| R18 Names in questions | A question and a rule show the name of a workflow and not only its ID, and a rule can be kept to one. G15 in `netro-gateway` | netro-runtime | R17 | Done |
 
 ## Later
 

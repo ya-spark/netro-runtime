@@ -288,6 +288,7 @@ export class NetroRuntime {
       gate: () => this.gate,
       libraries: async (scope, ids) => (await product.libraries?.(scope, ids)) ?? [],
       ownTool: (id, tool) => this.folders.words(id, tool) ?? product.toolWords?.(id, tool),
+      nameOf: (scope, about) => this.connections.nameOf(scope, about),
     });
     this.connections = new Connections({
       db,

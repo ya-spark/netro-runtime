@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
@@ -29,6 +30,8 @@ import type { Database } from '../data/database.js';
 import type { Secrets } from '../data/secrets.js';
 import { type PluginPackage, readPackage } from '../packages.js';
 import type { Plugins } from '../plugins.js';
+import { limited } from '../supervisor.js';
+import type { About } from './rules.js';
 import type { Scopes } from './scopes.js';
 
 /**
@@ -55,6 +58,8 @@ const effectsFile = 'effects.json';
 export const addedBy = 'Added by you';
 /** Where a provider sends the person back to. */
 const callback = '/api/oauth/callback';
+/** How long the name of something is used before it is looked up again. */
+const nameTime = 60 * 1000;
 /** How long a person has to finish signing in. */
 const signInTime = 10 * 60 * 1000;
 
@@ -68,6 +73,7 @@ interface Pending {
 export class Connections {
   private readonly pending = new Map<string, Pending>();
   private readonly signIns = new Map<Id, SignIns>();
+  private readonly names = new Map<string, { until: number; name: Promise<string | undefined> }>();
 
   constructor(private readonly options: ConnectionsOptions) {}
 
@@ -264,6 +270,37 @@ export class Connections {
   /** Who a call goes to, as far as its arguments say. A rule can be kept to these. */
   targets(pluginId: string, tool: string, input: unknown): Record<string, string[]> {
     return targets(this.facts(pluginId, tool), input);
+  }
+
+  /**
+   * The name of what a call is about, which the service is asked for. It is only for showing, as it
+   * can change at any time. What is decided goes by the id.
+   */
+  async nameOf(scope: Scope, { action, kind, id, signInId }: About): Promise<string | undefined> {
+    const { workspaceId } = this.options.scopes.check(scope);
+    const at = action.indexOf('.');
+    const [pluginId, tool] = [action.slice(0, at), action.slice(at + 1)];
+    const about = this.facts(pluginId, tool)?.about;
+    if (about?.kind !== kind || this.facts(pluginId, about.look.tool)?.effect !== 'read') {
+      return undefined;
+    }
+    const key = JSON.stringify([workspaceId, pluginId, signInId, kind, id]);
+    const known = this.names.get(key);
+    if (known && known.until > Date.now()) return known.name;
+    for (const [old, { until }] of this.names) if (until <= Date.now()) this.names.delete(old);
+    const { look, from } = about;
+    const find = async () => {
+      const tools: Tools = await this.options.plugins().use('tools', pluginId, signInId);
+      const input = { ...look.input, [from]: id } as Json;
+      let found = await tools.call(scope, { id: randomUUID(), tool: look.tool, input });
+      if (typeof found === 'string') found = JSON.parse(found) as Json;
+      for (const part of look.at) found = (found as Record<string, Json> | null)?.[part] ?? null;
+      return typeof found === 'string' && found !== '' ? found.slice(0, 100) : undefined;
+    };
+    // Without a name, the id is shown.
+    const name = limited(3000, 'The name', find()).catch(() => undefined);
+    this.names.set(key, { until: Date.now() + nameTime, name });
+    return name;
   }
 
   /** Only a package that came with the product is believed, and what we know of other gateways. */
