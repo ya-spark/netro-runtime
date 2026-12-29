@@ -6,13 +6,15 @@ import {
   type DataFolder,
   type NetroRuntime,
   type PluginPackage,
+  type Product,
   readPackages,
 } from '@netro-runtime/core';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 
 let folder: DataFolder;
 let runtime: NetroRuntime;
+let start: (product?: Product) => Promise<NetroRuntime>;
 
 beforeEach(async () => {
   folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
@@ -22,13 +24,16 @@ beforeEach(async () => {
     return found.filter((item): item is PluginPackage => 'manifest' in item);
   };
   const real = ['gateways', 'safety'];
-  runtime = await startRuntime({
-    folder,
-    packages: [
-      ...(await packages('../test-plugins/good/')).filter((i) => !real.includes(i.manifest.type)),
-      ...(await packages('../../../plugins/')).filter((i) => real.includes(i.manifest.type)),
-    ],
-  });
+  start = async (product = {}) =>
+    startRuntime({
+      folder,
+      product,
+      packages: [
+        ...(await packages('../test-plugins/good/')).filter((i) => !real.includes(i.manifest.type)),
+        ...(await packages('../../../plugins/')).filter((i) => real.includes(i.manifest.type)),
+      ],
+    });
+  runtime = await start();
 });
 afterEach(async () => {
   await stopRuntime(runtime);
@@ -164,4 +169,42 @@ test('a rule alone does not answer for the person', async () => {
   for (const call of [claimed, { ...claimed, id: '2' }]) {
     await expect(gateways.call(scope, call)).rejects.toThrow(/asked "Send this email\?"/);
   }
+});
+
+test('a product can show what a service asks, and the person fills it in', async () => {
+  await stopRuntime(runtime);
+  runtime = await start({ showsQuestions: true });
+  const { scope, gateways } = await agent('Ana');
+  const action = 'example-tools.send';
+  await runtime.rules.save(person(), { agentId: 'every', action, only: {}, answer: 'allow' });
+  const asked = () =>
+    vi.waitFor(() => {
+      const [one] = runtime.questions.waiting(person());
+      expect(one).toBeDefined();
+      return one!;
+    });
+
+  const call = gateways.call(scope, send('1', { note: true }));
+  const question = await asked();
+  expect(question).toMatchObject({
+    service: 'Example tools',
+    tool: 'send',
+    input: { note: true },
+    message: 'Send this email?',
+    agentId: scope.agentId,
+  });
+  expect(() => runtime.questions.waiting(scope)).toThrow('A person must answer this.');
+  expect(() => runtime.questions.answer(scope, question.id, {})).toThrow('A person must');
+  expect(() => runtime.questions.answer(person(), question.id, { note: 1 })).toThrow(
+    '"note" must be string.',
+  );
+  expect(() => runtime.questions.answer(person(), question.id, { other: 'x' })).toThrow();
+  runtime.questions.answer(person(), question.id, { note: 'Hello' });
+  await expect(call).resolves.toBe('Sent.');
+  expect(runtime.questions.waiting(person())).toEqual([]);
+
+  const refused = gateways.call(scope, send('2'));
+  const settled = expect(refused).rejects.toThrow(/because the person said no/);
+  runtime.questions.answer(person(), (await asked()).id, undefined);
+  await settled;
 });

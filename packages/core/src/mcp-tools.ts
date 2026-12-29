@@ -5,7 +5,8 @@ import {
   type FailureCode,
   GatewayFailure,
 } from '@netro-gateway/core';
-import { type Manifest, type Plugin, PluginFailure } from '@netro-runtime/contracts';
+import { type Json, type Manifest, type Plugin, PluginFailure } from '@netro-runtime/contracts';
+import type { Questions } from './services/questions.js';
 
 type Server = Exclude<Manifest['entry'], string>['mcp'];
 
@@ -21,6 +22,8 @@ export interface McpOptions {
    */
   environment?: (renew: boolean) => Promise<Record<string, string>>;
   onCrash?: () => void;
+  /** Shows what the service asks to a person. Without it, such a question gets a no. */
+  ask?: Questions['ask'];
 }
 
 /** A failed call is never tried again by itself, because it may have done something. */
@@ -38,7 +41,13 @@ const shorter = (text: string) => (text.length > 300 ? `${text.slice(0, 300)}…
  */
 export function mcpTools(
   server: Server,
-  { name = 'The tool server', folder, environment = async () => ({}), onCrash }: McpOptions,
+  {
+    name = 'The tool server',
+    folder,
+    environment = async () => ({}),
+    onCrash,
+    ask: show,
+  }: McpOptions,
 ): Plugin<'tools'> {
   let connecting: AbortController | undefined;
   let connection: Connection | undefined;
@@ -86,23 +95,28 @@ export function mcpTools(
         },
         features: async () => [],
         list: () => work(started.tools()),
-        async call(_scope, { tool, input, approved = false }) {
+        async call(scope, { tool, input, approved = false }) {
           let mayAnswer = approved;
           let refused: { message: string; because: string } | undefined;
           // The person has just seen this call, so a plain "Are you sure?" is answered for them,
-          // once. They have not seen anything else that the service may ask.
-          const ask: Ask = async ({ message, fields }) => {
+          // once. They have not seen anything else that the service may ask, so that is shown.
+          const ask: Ask = async ({ message, fields }, signal) => {
             const { properties = {} } = fields as { properties?: object };
             const isPlain = Object.keys(properties).length === 0;
             if (isPlain && mayAnswer) {
               mayAnswer = false;
               return {};
             }
+            const about = { service: name, tool, input: input as Json, message, fields };
+            const values = await show?.(scope, about, signal);
+            if (values) return values;
             refused ??= {
               message,
-              because: isPlain
-                ? 'only a person who was asked about this very call can say yes'
-                : 'it wants something filled in, which is not possible here yet',
+              because: show
+                ? 'the person said no, or did not answer in time'
+                : isPlain
+                  ? 'only a person who was asked about this very call can say yes'
+                  : 'it wants something filled in, which is not possible here',
             };
             return undefined;
           };

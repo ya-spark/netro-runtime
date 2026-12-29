@@ -43,6 +43,22 @@ Use it to hide a tool, to keep a copy before a change, or to add a note to a res
 
 To add tools, use `beside`.
 
+## Questions from a service
+
+A service can ask something in the middle of a call, such as which calendar to use. Set `showsQuestions` if the product shows these:
+
+```ts
+for (const asked of runtime.questions.waiting(person)) show(asked);
+runtime.questions.answer(person, asked.id, { calendar: 'Work' });
+```
+
+- **`fields` is a JSON Schema** of what to fill in. With no properties it is a yes or no: `{}` means yes, and `undefined` means no.
+- **The words are the service's.** Show which service asks, and never ask for a password this way. Such questions are refused before they get here.
+- **The call waits**, for five minutes at most. After that, or after a restart, the answer is no.
+- A plain "are you sure?" is not shown if the person has just allowed that very call.
+
+Without `showsQuestions`, everything but that last one gets a no, and the agent is told what was asked.
+
 ## Projects
 
 A project keeps the chats of one piece of work together, with a memory of their own.

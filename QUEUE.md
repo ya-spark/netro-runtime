@@ -43,6 +43,7 @@ Netro Code can be built on it. NetroBot gets the same with the next update of it
 | R13 Stricter limits | A product can set a limit, such as "only read", that no permission rule can loosen | netro-runtime | R07 | Done. `forbid` in [what a product sets](docs/PRODUCT.md) |
 | R14 Project memory | Memory that belongs to one project | netro-runtime | R07 | Done. See [projects](docs/PRODUCT.md) |
 | R15 Connections from Netro Gateway | Connecting to services, their accounts and what they ask come from `netro-gateway`. G08 there | netro-runtime | R07 | Done |
+| R16 Questions from a service | A product can show what a service asks during a call. G13 in `netro-gateway` | netro-runtime | R15 | Done |
 
 ## Later
 

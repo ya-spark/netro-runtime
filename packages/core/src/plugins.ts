@@ -11,6 +11,7 @@ import {
 } from '@netro-runtime/contracts';
 import { isolated } from './isolated.js';
 import { mcpTools } from './mcp-tools.js';
+import type { Questions } from './services/questions.js';
 import { entryUrl, type PluginPackage, startOrder } from './packages.js';
 import { plainCore } from './remote-core.js';
 import { Slot } from './slot.js';
@@ -43,6 +44,8 @@ export interface PluginsOptions {
    * `renew`, what it got last was refused.
    */
   signIn?: (pluginId: string, signInId: Id, renew: boolean) => Promise<Record<string, string>>;
+  /** Shows a person what a tool server asks during a call. */
+  ask?: Questions['ask'];
   onState?: (plugin: StateChange, state: PluginState, problem?: string) => void;
 }
 
@@ -375,7 +378,9 @@ export class Plugins {
     if (typeof entry !== 'string') {
       const environment = async (renew: boolean): Promise<Record<string, string>> =>
         signInId === undefined ? {} : ((await this.options.signIn?.(id, signInId, renew)) ?? {});
-      return mcpTools(entry.mcp, { name, folder: item.folder, environment, onCrash });
+      const { ask } = this.options;
+      const { folder } = item;
+      return mcpTools(entry.mcp, { name, folder, environment, onCrash, ...(ask && { ask }) });
     }
     const url = entryUrl(item);
     if (!item.bundled) return isolated(type, url, { onCrash, stopWithin: this.limits.stop / 2 });
