@@ -264,6 +264,11 @@ export class Learner {
     });
   }
 
+  /** Takes back what waits for a yes, when what it came from is deleted. */
+  async drop(scope: Scope, which: (item: MemorySuggestion) => boolean): Promise<void> {
+    await this.change(this.person(scope), async (all) => all.filter((item) => !which(item)));
+  }
+
   private wait(workspaceId: Id, item: Omit<MemoryItem, 'id' | 'savedAt'>) {
     return this.change(workspaceId, async (all) =>
       all.some(({ text }) => text === item.text)

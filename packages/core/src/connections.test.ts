@@ -256,3 +256,45 @@ test('a server the owner added says itself where to sign in', async () => {
     web.close();
   }
 });
+
+test('what came from a server can be deleted with it, and nothing else', async () => {
+  const added = { name: 'Mail', command: process.execPath, args: [server] };
+  const id = await runtime.connections.add(person(), added);
+  await runtime.connections.setEffect(person(), id, 'echo', 'read');
+  const gateways = await runtime.plugins.use('gateways');
+  const memory = await runtime.plugins.use('memory');
+  const gateway = await gateways.save(person(), { name: 'Mail', tools: [{ pluginId: id }] });
+  const { agentId } = await agent('Reader', [gateway.id]);
+
+  const chat = async (text: string) => {
+    const job = await runtime.jobs.send(person(), { agentId: agentId!, text });
+    await memory.save(person(), {
+      text,
+      layer: 'user',
+      ownerId: 'owner',
+      source: { type: 'chat', id: `${agentId!}/${job.chatId}` },
+      sensitive: false,
+    });
+    return { job, scope: runtime.scopes.make({ workspaceId: 'home', agentId, jobId: job.id }) };
+  };
+  const mail = await chat('mail');
+  const told = await chat('told');
+  await chat('other');
+  await gateways.call(mail.scope, { id: 'read-1', tool: 'echo', input: { text: 'hi' } });
+  await runtime.origins.carry(told.scope, mail.job.chatId);
+
+  const agentScope = runtime.scopes.make({ workspaceId: 'home', agentId });
+  await expect(runtime.origins.forget(agentScope, id)).rejects.toMatchObject({
+    code: 'not_allowed',
+  });
+  // What was remembered goes too when its chat was deleted before.
+  await runtime.chats.delete(person(), told.job.chatId);
+  const saved = await runtime.origins.saved(person(), id);
+  expect(saved.chats.map((one) => one.id)).toEqual([mail.job.chatId]);
+  expect(saved.memories.map(({ text }) => text).sort()).toEqual(['mail', 'told']);
+
+  await runtime.origins.forget(person(), id);
+  expect((await runtime.chats.list(person(), agentId!)).items).toHaveLength(1);
+  expect((await memory.list(person(), {})).items.map(({ text }) => text)).toEqual(['other']);
+  expect(await runtime.origins.saved(person(), id)).toEqual({ chats: [], memories: [] });
+});
