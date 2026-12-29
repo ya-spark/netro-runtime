@@ -4,6 +4,7 @@ import {
   type Connection,
   type FailureCode,
   GatewayFailure,
+  type ToolFacts,
 } from '@netro-gateway/core';
 import { type Json, type Manifest, type Plugin, PluginFailure } from '@netro-runtime/contracts';
 import type { Questions } from './services/questions.js';
@@ -13,6 +14,8 @@ type Server = Exclude<Manifest['entry'], string>['mcp'];
 export interface McpOptions {
   /** What messages call it. */
   name?: string;
+  /** Offers only these. Without it, everything the server has. */
+  only?: Record<string, ToolFacts>;
   /** Where a command runs. */
   folder: string;
   /**
@@ -43,6 +46,7 @@ export function mcpTools(
   server: Server,
   {
     name = 'The tool server',
+    only,
     folder,
     environment = async () => ({}),
     onCrash,
@@ -62,7 +66,13 @@ export function mcpTools(
           throw asPluginFailure(error);
         }
       };
-      const service = { id: 'server', name, description: name, server };
+      const service = {
+        id: 'server',
+        name,
+        description: name,
+        server,
+        ...(only && { tools: only, onlyThese: true }),
+      };
       const started = await work(
         connect(service, {
           client: { name: 'netro', version: '0.0.0' },

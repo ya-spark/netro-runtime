@@ -36,6 +36,7 @@ export type { CoreChats } from './services/chats.js';
 export type { Connections } from './services/connections.js';
 export type { Costs } from './services/costs.js';
 export type { EventHub } from './services/events.js';
+export { type OtherGateway, otherGateways } from '@netro-gateway/core';
 export type { Questions } from './services/questions.js';
 export type { CommandSandbox } from './services/commands.js';
 export type { Folders } from './services/folders.js';

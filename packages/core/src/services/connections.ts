@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import {
   effectOf,
   type Keep,
+  type OtherGateway,
   type Service,
+  serviceAt,
   SignIns,
   targets,
   type ToolFacts,
@@ -14,6 +16,7 @@ import {
   type Json,
   type Manifest,
   manifestFile,
+  type OtherGatewayView,
   PluginFailure,
   type Scope,
   type ToolServer,
@@ -28,8 +31,13 @@ import { type PluginPackage, readPackage } from '../packages.js';
 import type { Plugins } from '../plugins.js';
 import type { Scopes } from './scopes.js';
 
-/** What the owner gives to add an MCP server: a command to run here, or an address. */
-export type NewServer = { name: string } & ({ command: string; args: string[] } | { url: string });
+/**
+ * What the owner gives to add an MCP server: a command to run here, or an address. With
+ * `otherGateway`, it is the address of that kind of gateway, as a person would type it.
+ */
+export type NewServer = { name: string } & (
+  { command: string; args: string[] } | { url: string; otherGateway?: string }
+);
 
 export interface ConnectionsOptions {
   db: Database;
@@ -39,6 +47,8 @@ export interface ConnectionsOptions {
   folder: string;
   packages: PluginPackage[];
   plugins: () => Plugins;
+  /** The kinds of other gateways that can be added. */
+  others: OtherGateway[];
 }
 
 const effectsFile = 'effects.json';
@@ -74,19 +84,22 @@ export class Connections {
     let id = base;
     for (let n = 2; packages.some(({ manifest }) => manifest.id === id); n++) id = `${base}-${n}`;
     const web = 'url' in server;
+    const kind = web ? server.otherGateway : undefined;
+    const url = web ? this.address(server.url, kind) : '';
     const manifest: Manifest = {
       id,
       type: 'tools',
       name,
-      description: web ? server.url : [server.command, ...server.args].join(' '),
+      description: web ? url : [server.command, ...server.args].join(' '),
       author: { name: addedBy },
       version: '1.0.0',
       runtime: '>=0.0.0',
       interface: 1,
       entry: {
-        mcp: web ? { url: server.url } : { command: server.command, args: server.args },
+        mcp: web ? { url } : { command: server.command, args: server.args },
       },
-      permissions: web ? { network: [new URL(server.url).host] } : { commands: [server.command] },
+      permissions: web ? { network: [new URL(url).host] } : { commands: [server.command] },
+      ...(kind !== undefined && { otherGateway: kind }),
       dataVersion: 1,
     };
     const home = join(folder, 'tools', id);
@@ -100,6 +113,40 @@ export class Connections {
     packages.push(item);
     await plugins().add(item);
     return id;
+  }
+
+  /** The kinds of other gateways that can be added. */
+  others(): OtherGatewayView[] {
+    return this.options.others.map(({ id, name, description, example }) => ({
+      id,
+      name,
+      description,
+      example,
+    }));
+  }
+
+  /** The only tools to offer of another gateway, which can have far too many. */
+  only(item: PluginPackage): Record<string, ToolFacts> | undefined {
+    return this.asOther(item)?.tools;
+  }
+
+  private address(url: string, kind: string | undefined): string {
+    if (kind === undefined) return url;
+    const other = this.options.others.find(({ id }) => id === kind);
+    if (!other) throw new PluginFailure('not_found', 'That kind of gateway is not known here.');
+    try {
+      return serviceAt(other, url, kind).server.url;
+    } catch (error) {
+      throw asPluginFailure(error);
+    }
+  }
+
+  /** What we know of a server the owner added as another gateway. */
+  private asOther(item: PluginPackage): Service | undefined {
+    const { id, otherGateway, entry } = item.manifest;
+    if (!byOwner(item) || typeof entry === 'string' || !('url' in entry.mcp)) return undefined;
+    const other = this.options.others.find((one) => one.id === otherGateway);
+    return other && { ...serviceAt(other, entry.mcp.url, id), name: item.manifest.name };
   }
 
   /** Only what the owner added can be removed. */
@@ -139,8 +186,15 @@ export class Connections {
     for (const item of this.options.packages) {
       const { manifest, bundled } = item;
       if (manifest.type !== 'tools' || !on.has(manifest.id)) continue;
-      const { id, name, description } = manifest;
-      const server: ToolServer = { id, name, description, added: byOwner(item), tools: [] };
+      const { id, name, description, otherGateway } = manifest;
+      const server: ToolServer = {
+        id,
+        name,
+        description,
+        added: byOwner(item),
+        ...(otherGateway && { otherGateway }),
+        tools: [],
+      };
       const spec = bundled ? manifest.signIn : undefined;
       if (spec) {
         const accounts = this.accounts(scope.workspaceId);
@@ -173,7 +227,7 @@ export class Connections {
         server.tools = (await tools.list()).map(({ name, description }) => ({
           name,
           description,
-          ...(said[name] && { effect: said[name] }),
+          ...effectShown(said[name] ?? this.facts(id, name)?.effect),
         }));
       } catch (error) {
         server.problem = toFailure(error).message;
@@ -195,11 +249,12 @@ export class Connections {
    */
   async effect(pluginId: string, tool: string, input?: Json): Promise<Effect> {
     const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
+    const isAdded = found?.manifest.author.name === addedBy;
+    const said = isAdded ? (await this.said(pluginId))[tool] : undefined;
+    if (said) return said;
     const facts = this.facts(pluginId, tool);
     if (facts) return input === undefined ? facts.effect : effectOf(facts, input);
-    // Claiming to be added by the owner can only make a package's tools stricter.
-    if (found?.manifest.author.name !== addedBy) return 'run';
-    return (await this.said(pluginId))[tool] ?? 'erase';
+    return isAdded ? 'erase' : 'run';
   }
 
   untrusted(pluginId: string, tool: string): boolean {
@@ -211,10 +266,10 @@ export class Connections {
     return targets(this.facts(pluginId, tool), input);
   }
 
-  /** Only a package that came with the product is believed. */
+  /** Only a package that came with the product is believed, and what we know of other gateways. */
   private facts(pluginId: string, tool: string): ToolFacts | undefined {
     const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
-    const tools = found?.bundled ? found.manifest.tools : undefined;
+    const tools = found?.bundled ? found.manifest.tools : found && this.asOther(found)?.tools;
     return tools && Object.hasOwn(tools, tool) ? tools[tool] : undefined;
   }
 
@@ -362,7 +417,10 @@ export class Connections {
       delete: (pluginId, name) => secrets.delete({ workspaceId, pluginId, name }),
       names: (pluginId) => secrets.names({ workspaceId, pluginId }),
     };
-    const made = new SignIns({ keep, services: () => packages.flatMap(asService) });
+    const made = new SignIns({
+      keep,
+      services: () => packages.flatMap((item) => this.asOther(item) ?? asService(item)),
+    });
     this.signIns.set(workspaceId, made);
     return made;
   }
@@ -375,6 +433,12 @@ export class Connections {
     return workspaceId;
   }
 }
+
+/** Only what the owner could have said themselves can be shown and changed. */
+const effectShown = (effect: Effect | undefined): { effect?: ToolEffect } =>
+  effect === 'read' || effect === 'change' || effect === 'run' || effect === 'erase'
+    ? { effect }
+    : {};
 
 /** An MCP server that the owner added by its command or address, and not as a plugin. */
 const byOwner = ({ manifest, bundled }: PluginPackage) =>
