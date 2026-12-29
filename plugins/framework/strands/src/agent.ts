@@ -6,7 +6,9 @@ import {
   beginning,
   denied,
   type Outcome,
+  resultText,
   type Run,
+  shortened,
   unfinished,
 } from '@netro-runtime/plugin-sdk/agent';
 import {
@@ -91,6 +93,11 @@ async function next(work: Work) {
       await work.keep();
       work.waits.push({ key: 'limit', wait: { steps: state.steps } });
       return { role: 'assistant' as const, text: '' };
+    }
+    const told = await shortened(run, state.messages);
+    if (told !== state.messages) {
+      state.messages = told;
+      await work.keep();
     }
     const said = await ask(run, state.messages);
     const more = said.toolCalls?.length ? undefined : await unfinished(run, state.messages, said);
@@ -181,7 +188,7 @@ class GatewayTool extends Tool {
         }
       }
       run.tell({ type: 'tool', id: toolUseId, action: this.gatewayName, reason: '', result });
-      text = JSON.stringify(result);
+      text = await resultText(run, result);
       (state.results ??= {})[toolUseId] = text;
       await this.work.keep();
     }

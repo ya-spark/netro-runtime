@@ -152,17 +152,17 @@ test('lists Claude and Llama, newest first, each by its closest route', async ()
       local: false,
       tools: true,
       contextTokens: 1_000_000,
-      price: { input: 2.2, output: 11 },
+      price: { input: 2.2, output: 11, cacheRead: 0.22, cacheWrite: 2.75 },
       suggested: true,
     },
     expect.objectContaining({
       id: 'global.anthropic.claude-opus-5-6',
-      price: { input: 4, output: 20 },
+      price: { input: 4, output: 20, cacheRead: 0.4, cacheWrite: 5 },
     }),
     expect.objectContaining({
       id: 'anthropic.claude-sonnet-4-5-20250929-v1:0',
       contextTokens: 200_000,
-      price: { input: 3.3, output: 16.5 },
+      price: { input: 3.3, output: 16.5, cacheRead: 0.33, cacheWrite: 4.125 },
     }),
     expect.objectContaining({
       id: LLAMA,
@@ -204,6 +204,8 @@ for (const model of [CLAUDE, LLAMA]) {
     expect(body).toContain('Be brief.');
     // Claude wants its signed thinking back.
     expect(body.includes('signed-1')).toBe(model === CLAUDE);
+    // Only Claude is asked to keep what it read.
+    expect(body.includes('"cachePoint":{"type":"default"}')).toBe(model === CLAUDE);
   });
 }
 

@@ -48,6 +48,11 @@ export interface Provider {
     providerOptions?: ProviderOptions;
     /** What asks for the thinking to be shown, by the provider's name in the AI SDK. */
     showThinking?: ProviderOptions;
+    /**
+     * What marks a place up to which the provider keeps what it read, so that reading it again
+     * costs less. For providers that do not do so by themselves.
+     */
+    keepUpTo?: ProviderOptions;
   }>;
   /**
    * The provider's name in the AI SDK, if its notes on a tool call must be sent back with it.
@@ -92,7 +97,7 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
     async *run(scope, { model, messages, tools, maxTokens, think }): AsyncIterable<ModelPart> {
       const stop = new AbortController();
       let begun = false;
-      let again = false;
+      let again: ModelMessage[] | undefined;
       let show: ProviderOptions | undefined;
       try {
         const connected = await provider.connect(scope, model);
@@ -105,7 +110,12 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
         const options = both(connected.providerOptions, show);
         const result = streamText({
           model: connected.model,
-          messages: await toAi(core, scope, messages, names.safe, provider),
+          messages: marked(
+            await toAi(core, scope, messages, names.safe, provider),
+            // A single question without tools is not asked again.
+            tools.length > 0 ? connected.keepUpTo : undefined,
+            messages[0],
+          ),
           allowSystemInMessages: true,
           ...(tools.length > 0 && { tools: toTools(tools, names.safe) }),
           ...(limit !== undefined && { maxOutputTokens: limit }),
@@ -155,6 +165,7 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
             yield { type: 'tool', call };
           } else if (part.type === 'finish') {
             const { finishReason, totalUsage } = part;
+            const { cacheReadTokens, cacheWriteTokens } = totalUsage.inputTokenDetails;
             yield {
               type: 'end',
               reason:
@@ -167,25 +178,31 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
                       ? 'tool'
                       : 'done',
               inputTokens: totalUsage.inputTokens ?? 0,
+              ...(cacheReadTokens && { cacheReadTokens }),
+              ...(cacheWriteTokens && { cacheWriteTokens }),
               outputTokens: totalUsage.outputTokens ?? 0,
             };
           }
         }
       } catch (error) {
         // Not every model, or every account, may show its thinking. The answer matters more.
-        if (show === undefined || begun || statusOf(error) !== 400) {
+        // Thinking from before belongs to the same model, tools and messages. If one of them has
+        // changed since, such as the tools of an account that was just added, it goes on without.
+        const forgets = messages.some(hasReasoning) && aboutThinking(error);
+        if (begun || statusOf(error) !== 400 || (!forgets && show === undefined)) {
           throw await problem(scope, error, model);
         }
-        keepsToItself.add(model);
-        again = true;
+        if (!forgets) keepsToItself.add(model);
+        again = forgets ? messages.map(withoutReasoning) : messages;
       } finally {
         stop.abort();
       }
       if (again) {
         yield* models.run(scope, {
           model,
-          messages,
+          messages: again,
           tools,
+          ...(think !== undefined && { think }),
           ...(maxTokens !== undefined && { maxTokens }),
         });
       }
@@ -200,6 +217,50 @@ function both(a?: ProviderOptions, b?: ProviderOptions): ProviderOptions | undef
   if (!a || !b) return a ?? b;
   const names = [...new Set([...Object.keys(a), ...Object.keys(b)])];
   return Object.fromEntries(names.map((name) => [name, { ...a[name], ...b[name] }]));
+}
+
+const reasoningOf = (call: ModelToolCall) => (call.extra as Extra | undefined)?.reasoning;
+const hasReasoning = ({ toolCalls = [] }: ModelMessage) =>
+  toolCalls.some((call) => reasoningOf(call) !== undefined);
+
+function withoutReasoning(message: ModelMessage): ModelMessage {
+  if (!message.toolCalls) return message;
+  const toolCalls = message.toolCalls.map(({ extra, ...call }): ModelToolCall => {
+    const { reasoning: _, ...others } = (extra ?? {}) as Extra;
+    return { ...call, ...(Object.keys(others).length > 0 && { extra: plain(others) }) };
+  });
+  return { ...message, toolCalls };
+}
+
+function aboutThinking(error: unknown): boolean {
+  const cause = RetryError.isInstance(error) ? error.lastError : error;
+  const said = APICallError.isInstance(cause) ? `${cause.responseBody} ${cause.message}` : '';
+  return /thinking|reasoning/i.test(said);
+}
+
+/**
+ * Marks up to where the provider should keep what it reads: the part of the system message that
+ * every job shares, all of it, what the request before this one ended with, and all there is now.
+ */
+function marked(
+  messages: AiMessage[],
+  mark: ProviderOptions | undefined,
+  first?: ModelMessage,
+): AiMessage[] {
+  if (!mark) return messages;
+  const last = messages.length - 1;
+  const before = messages.findLastIndex(({ role }) => role === 'assistant') - 1;
+  return messages.flatMap((message, at): AiMessage[] => {
+    if (message.role !== 'system') {
+      return at === last || at === before ? [{ ...message, providerOptions: mark }] : [message];
+    }
+    const { content } = message;
+    const steady = at === 0 ? (first?.steady ?? 0) : 0;
+    const parts = [content.slice(0, steady).trimEnd(), content.slice(steady).trimStart()];
+    return parts
+      .filter(Boolean)
+      .map((text) => ({ role: 'system', content: text, providerOptions: mark }));
+  });
 }
 
 function statusOf(error: unknown): number | undefined {

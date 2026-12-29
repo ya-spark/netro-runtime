@@ -9,6 +9,8 @@ export interface Family {
   price(id: string, global: boolean): Price | undefined;
   /** The most to write in one answer. Without it, Amazon uses the most the model allows. */
   maxTokens?: number;
+  /** Keeps what it has read for a few minutes when asked, so that reading it again costs less. */
+  keeps?: boolean;
   /** Can share its thinking when asked. */
   thinks?(id: string): boolean;
   /** Amazon refuses to stream an answer when the model has tools, so it comes all at once. */
@@ -60,9 +62,18 @@ const claude: Family = {
     // Staying in one part of the world costs a tenth more.
     const times = global ? 1 : 1.1;
     const round = (dollars: number) => Math.round(dollars * times * 1000) / 1000;
-    return found && { input: round(found[0]), output: round(found[1]) };
+    if (!found) return;
+    const [input, output] = found;
+    return {
+      input: round(input),
+      output: round(output),
+      // Some of the newest cost less than this to read again.
+      cacheRead: round(input / 10),
+      cacheWrite: round(input * 1.25),
+    };
   },
   maxTokens: 32_000,
+  keeps: true,
   thinks: (id) => /^anthropic\.claude-[a-z]+-[5-9]/.test(id),
   suggested: 'anthropic.claude-sonnet-5-6',
 };

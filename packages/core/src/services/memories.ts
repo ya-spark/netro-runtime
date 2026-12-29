@@ -10,12 +10,14 @@ import {
   type MemoryPlace,
   ownMemory,
   PluginFailure,
+  type Project,
   type Scope,
   sharedMemory,
 } from '@netro-runtime/contracts';
 import type { Database } from '../data/database.js';
 import { getOption, setOption } from '../data/options.js';
 import type { Plugins } from '../plugins.js';
+import type { Projects } from './projects.js';
 import type { Scopes } from './scopes.js';
 
 const option = 'memory.named';
@@ -29,6 +31,7 @@ export interface MemoriesOptions {
   db: Database;
   scopes: Scopes;
   plugins: () => Plugins;
+  projects: Projects;
 }
 
 /** Every item, page after page. */
@@ -72,14 +75,18 @@ export class Memories {
       place(sharedMemory, 'Shared', 'shared'),
       ...agents.map(({ id, name }) => place(id, name, 'agent')),
       ...named.map(({ id, name }) => place(id, name, 'named')),
+      ...(await this.options.projects.list(scope)).map(ofProject),
     ];
   }
 
-  /** Those of the agent that a scope is for. */
+  /** Those of the agent that a scope is for, and that of the project its job is in. */
   async forAgent(scope: Scope): Promise<MemoryPlace[]> {
     const { agentId } = this.options.scopes.check(scope);
     if (agentId === undefined) return [];
-    return (await this.list(scope)).filter(({ agentIds }) => agentIds.includes(agentId));
+    const { projectId } = await this.options.projects.around(scope);
+    return (await this.list(scope)).filter(({ id, kind, agentIds }) =>
+      kind === 'project' ? id === projectId : agentIds.includes(agentId),
+    );
   }
 
   /** What was saved about the person themselves, newest first. */
@@ -176,9 +183,19 @@ export class Memories {
     this.person(scope);
     const found = (await this.list(scope)).find((one) => one.id === id);
     if (found?.kind !== 'named') throw noMemory();
-    const memory = await this.options.plugins().use('memory');
     // Taken off first, so that nothing is added to it meanwhile.
     await this.change(scope, (all) => all.filter((one) => one.id !== id));
+    await this.empty(scope, id);
+  }
+
+  /** Deletes all that is in a memory. */
+  async empty(scope: Scope, id: Id): Promise<void> {
+    this.person(scope);
+    const memory = await this.options
+      .plugins()
+      .use('memory')
+      .catch(() => undefined);
+    if (!memory) return;
     for (const item of await everything(memory, scope)) {
       if (memoryOf(item) === id) await memory.delete(scope, item.id);
     }
@@ -286,5 +303,13 @@ export class Memories {
     return workspaceId;
   }
 }
+
+/** Its name says what it is, so that it differs from the other memories an agent has. */
+const ofProject = ({ id, name }: Project): MemoryPlace => ({
+  id,
+  name: `Project ${name}`,
+  kind: 'project',
+  agentIds: [],
+});
 
 const noMemory = () => new PluginFailure('not_found', 'That memory does not exist.');

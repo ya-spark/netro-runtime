@@ -33,6 +33,11 @@ export interface GateOptions {
   safety: () => Promise<Safety>;
   /** A rule in plain words, with names in place of ids. */
   describe: (scope: Scope, rule: Permission) => Promise<string>;
+  /**
+   * Why an action may not be done now, or nothing if it may. Looked at before any rule, and again
+   * just before the action is done, so no rule and no approval can get past it.
+   */
+  forbid?: (scope: Scope, action: Action) => Promise<string | undefined>;
   /** Milliseconds for the safety plugin to answer. */
   limit?: number;
 }
@@ -227,10 +232,14 @@ class Work {
     }
 
     this.refuseIfPaused();
+    await this.refuseIfForbidden(this.action);
     const decidedBy = await this.decide(before);
-    // A pause can come while the safety plugin is thinking.
-    this.refuseIfPaused();
     const edited = await this.edited(before);
+    // A limit or a pause can come while the safety plugin is thinking.
+    await this.refuseIfForbidden(
+      edited === undefined ? this.action : { ...this.action, details: edited },
+    );
+    this.refuseIfPaused();
     const entry =
       edited === undefined
         ? this.entry
@@ -333,6 +342,19 @@ class Work {
     if (!this.core.pause.isOn(this.place.workspaceId)) return;
     // Not kept in the history, because the framework tries again until the pause is over.
     throw new PluginFailure('unavailable', 'Everything is paused.', { retry: true });
+  }
+
+  private async refuseIfForbidden(action: Action): Promise<void> {
+    const { forbid, limit = 5000 } = this.core;
+    if (!forbid) return;
+    let reason: string | undefined;
+    try {
+      reason = await limited(limit, 'The limits', forbid(this.scope, action));
+    } catch {
+      reason = 'It could not be seen whether this is allowed now, so it was refused.';
+    }
+    if (reason === undefined) return;
+    await this.refuse(new PluginFailure('not_allowed', reason), { limit: reason });
   }
 
   private async refuse(failure: PluginFailure, decidedBy: DecidedBy): Promise<never> {
