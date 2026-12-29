@@ -1,6 +1,6 @@
 # Queue
 
-**Step 1 is done, inside `netrobot`.** Step 2 waits for Yaseen's go-ahead. The [plan](docs/PLAN.md) has the reasons.
+**Step 1 is done, inside `netrobot`.** The code is copied here, and the repo stays private for now, so R08 and R09 wait. The [plan](docs/PLAN.md) has the reasons.
 
 The work for the runtime, in order. Take the first queued item whose needs are done. Specs are written once the [open choices](docs/PLAN.md#still-open) are settled.
 
@@ -26,22 +26,22 @@ The runtime starts without NetroBot, while all the code is still in one repo.
 
 | Item | What it adds | Repo | Needs | Status |
 | --- | --- | --- | --- | --- |
-| R06 Repo ready | Public, with the licence, checks on Windows, Mac and Linux, and pages on security and contributing | netro-runtime | R05, open choice 1 | Queued |
-| R07 Move the code | The packages and plugins, with their history and tests | netro-runtime | R06 | Queued |
-| R08 Packages | Published on npm with one version number, after the tests of `netrobot` pass with them | netro-runtime | R07, open choice 3 | Queued |
+| R06 Repo ready | Checks on Windows and Linux, and the licence. Before it is public: checks on Mac, and pages on security and contributing | netro-runtime | R05 | Checks done. Public later |
+| R07 Move the code | The packages and plugins, with their history and tests, and a script for later changes in `netrobot` | netro-runtime | R05 | Done |
+| R08 Packages | Published on npm with one version number, after the tests of `netrobot` pass with them | netro-runtime | R06 public, open choice 2 | Queued |
 | R09 NetroBot uses them | The moved code is removed, and the installer, Docker image and plugin search work with packages | netrobot | R08 | Queued |
 
 ## 3. Build for both products
 
-Netro Code can be built on it, and NetroBot gets the same.
+Netro Code can be built on it. NetroBot gets the same once it uses the packages (R09).
 
 | Item | What it adds | Repo | Needs | Status |
 | --- | --- | --- | --- | --- |
-| R10 Files and commands | Tools to read, search and change files and run commands. Item 022 in `netro-platform` and C03 in `netro-code` | netro-runtime | R09 | Queued |
-| R11 Long tasks | Shortens what was read while a job runs, and asks Claude to cache what repeats. C04 in `netro-code` | netro-runtime | R09 | Queued |
+| R10 Files and commands | Tools to read, search and change files and run commands. Item 022 in `netro-platform` and C03 in `netro-code` | netro-runtime | R07 | Queued |
+| R11 Long tasks | Shortens what was read while a job runs, and asks Claude to cache what repeats. C04 in `netro-code` | netro-runtime | R07 | Queued |
 | R12 Exact text | Files in a place the user trusts reach the agent word for word | netro-runtime | R10 | Queued |
-| R13 Stricter limits | A product can set a limit, such as "only read", that no permission rule can loosen | netro-runtime | R09 | Queued |
-| R14 Project memory | Memory that belongs to one project | netro-runtime | R09 | Queued |
+| R13 Stricter limits | A product can set a limit, such as "only read", that no permission rule can loosen | netro-runtime | R07 | Queued |
+| R14 Project memory | Memory that belongs to one project | netro-runtime | R07 | Queued |
 
 ## Later
 
