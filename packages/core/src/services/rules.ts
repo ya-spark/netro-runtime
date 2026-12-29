@@ -138,7 +138,7 @@ export class Rules {
       const now = await safety.preview(asker, action);
       if (now === 'ask' || (now === 'allow' && alwaysAsk.includes(action.effect))) continue;
       // One that was answered in the meantime is no longer waiting.
-      await gate.answer(scope, approvalId, now).catch(() => undefined);
+      await gate.answer(scope, approvalId, now, undefined, undefined, true).catch(() => undefined);
     }
   }
 

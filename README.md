@@ -19,6 +19,17 @@ node scripts/update-runtime.mjs <folder of netro-runtime>
 
 Change the runtime here first, and merge it. Then run that in `netrobot`, and open a pull request there. `npm run packages -- <folder>` makes the packages by themselves.
 
+## Netro Gateway
+
+Connections to services come from [`netro-gateway`](https://github.com/ya-spark/netro-gateway), as a built package in `vendor/`. To bring in a newer one, run this here:
+
+```sh
+npm pack <folder of netro-gateway> --pack-destination vendor
+npm install ./vendor/netro-gateway-core-0.1.0.tgz
+```
+
+It goes to the products together with our own packages.
+
 ## Work on it
 
 You need Node.js 24 or newer.

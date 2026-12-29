@@ -38,8 +38,11 @@ export interface PluginsOptions {
   /** Brings a plugin's saved data up to date, before it starts. */
   prepare?: (manifest: Manifest, plugin: Plugin, core: Core, dataSet: string) => Promise<void>;
   limits?: Partial<Limits>;
-  /** One saved sign-in, as environment variables for the tool that uses it. */
-  signIn?: (pluginId: string, signInId: Id) => Promise<Record<string, string>>;
+  /**
+   * One saved sign-in, as headers or environment variables for the tool that uses it. With
+   * `renew`, what it got last was refused.
+   */
+  signIn?: (pluginId: string, signInId: Id, renew: boolean) => Promise<Record<string, string>>;
   onState?: (plugin: StateChange, state: PluginState, problem?: string) => void;
 }
 
@@ -368,11 +371,11 @@ export class Plugins {
     signInId: Id | undefined,
     onCrash: () => void,
   ): Promise<Plugin> {
-    const { entry, type, id } = item.manifest;
+    const { entry, type, id, name } = item.manifest;
     if (typeof entry !== 'string') {
-      const environment = async (): Promise<Record<string, string>> =>
-        signInId === undefined ? {} : ((await this.options.signIn?.(id, signInId)) ?? {});
-      return mcpTools(entry.mcp, { folder: item.folder, environment, onCrash });
+      const environment = async (renew: boolean): Promise<Record<string, string>> =>
+        signInId === undefined ? {} : ((await this.options.signIn?.(id, signInId, renew)) ?? {});
+      return mcpTools(entry.mcp, { name, folder: item.folder, environment, onCrash });
     }
     const url = entryUrl(item);
     if (!item.bundled) return isolated(type, url, { onCrash, stopWithin: this.limits.stop / 2 });

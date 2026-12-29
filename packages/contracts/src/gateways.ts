@@ -19,6 +19,11 @@ export interface ToolCall {
   id: Id;
   tool: string;
   input: Json;
+  /**
+   * A person said yes to exactly this call, and not only to a rule that covers it. Only the core
+   * says so, and what a plugin puts here is ignored.
+   */
+  approved?: boolean;
 }
 
 /** A sign-in belongs to one gateway, so two can use the same tool with different accounts. */
