@@ -50,6 +50,21 @@ export interface Command {
   command: string;
   folder: string;
   seconds: number;
+  /** The sandbox to run it in. */
+  sandbox?: CommandSandbox;
+}
+
+/** Keeps commands from reaching more than they need. A product brings one, as the runtime has none. */
+export interface CommandSandbox {
+  /** What it lets a command do, for the agent, or nothing if it does not work on this computer. */
+  about(): Promise<string | undefined>;
+  /** Makes one command ready. Throws if it cannot, and then the command is not run at all. */
+  wrap(about: { command: string; folder: string }): Promise<{
+    /** What to run in its place, with the same shell. */
+    command: string;
+    /** Called once it has ended. Says what it was kept from, for the agent. */
+    end?(output: string): Promise<string | undefined>;
+  }>;
 }
 
 /** Runs commands for jobs, one shell for each. Nothing goes on once a command has ended. */
@@ -57,7 +72,26 @@ export class Commands {
   private readonly running = new Map<Id, Set<() => void>>();
 
   /** The start and the end of what it printed, as a long output would fill what a model can read. */
-  run(jobId: Id, { command, folder, seconds }: Command): Promise<Json> {
+  async run(jobId: Id, { sandbox, ...given }: Command): Promise<Json> {
+    if (!sandbox) return this.start(jobId, given);
+    const { command, folder } = given;
+    const { command: wrapped, end: ended } = await sandbox.wrap({ command, folder });
+    let output = '';
+    try {
+      const result = await this.start(jobId, { ...given, command: wrapped });
+      output = String(result['output']);
+      const kept = await ended?.(output);
+      return { ...result, command, ...(kept !== undefined && { sandbox: kept }) };
+    } catch (error) {
+      await ended?.(output);
+      throw error;
+    }
+  }
+
+  private start(
+    jobId: Id,
+    { command, folder, seconds }: Command,
+  ): Promise<{ [name: string]: Json }> {
     return new Promise((done, failed) => {
       const child = spawn(command, {
         cwd: folder,

@@ -43,6 +43,27 @@ Use it to hide a tool, to keep a copy before a change, or to add a note to a res
 
 To add tools, use `beside`.
 
+## A sandbox for commands
+
+The runtime has no sandbox of its own. A product that has one gives it as `sandbox`:
+
+```ts
+const product: Product = {
+  sandbox: {
+    about: async () => 'It can change files only in the folder, and reach no sites.',
+    wrap: async ({ command, folder }) => ({
+      command: await inSandbox(command, folder),
+      end: async (output) => whatItWasKeptFrom(output),
+    }),
+  },
+};
+```
+
+- **The person sees the command as it is**, and `outside` in the details of the action says whether it runs in the sandbox.
+- **An agent can ask to run one outside**, for what cannot work inside. A rule for a command in the sandbox does not cover that, so it is asked about on its own.
+- **If `about` gives nothing**, the sandbox does not work on this computer. Every command then counts as outside.
+- **If `wrap` fails, the command is not run.**
+
 ## Questions from a service
 
 A service can ask something in the middle of a call, such as which calendar to use. Set `showsQuestions` if the product shows these:

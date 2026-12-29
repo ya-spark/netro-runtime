@@ -40,6 +40,7 @@ import { Costs } from './services/costs.js';
 import { moveData } from './services/data-steps.js';
 import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
+import type { CommandSandbox } from './services/commands.js';
 import { Folders } from './services/folders.js';
 import { Gate } from './services/gate.js';
 import { Jobs } from './services/jobs.js';
@@ -101,6 +102,11 @@ export interface Product {
     chatId?: Id;
     projectId?: Id;
   }): Promise<string | undefined>;
+  /**
+   * Runs the commands of agents in a sandbox. One that has to run outside of it is asked about on
+   * its own, and a rule for a command in the sandbox does not count there.
+   */
+  sandbox?: CommandSandbox;
   /** What an agent may ask to change. Without it, every change is refused. */
   manage?: Pick<Manage, 'change' | 'pass'>;
   /**
@@ -187,6 +193,7 @@ export class NetroRuntime {
       activity,
       gate: () => this.gate,
       own: options.folder.root,
+      ...(product.sandbox && { sandbox: product.sandbox }),
     });
     this.trails = new Trails({
       db,

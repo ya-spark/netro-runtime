@@ -399,3 +399,65 @@ test('what an untrusted folder holds goes to the reader first', async () => {
   await give({ trusted: false });
   expect(await untrusted()).toEqual(['folder_list', 'folder_search', 'folder_read', 'run_command']);
 });
+
+test('commands run in the sandbox of the product, and outside of it only with a yes for that', async () => {
+  const { packages } = (runtime as unknown as { options: { packages: PluginPackage[] } }).options;
+  await stopRuntime(runtime);
+  let works = true;
+  const wrapped: string[] = [];
+  runtime = await startRuntime({
+    folder: testFolder(join(root, 'data')),
+    packages,
+    product: {
+      sandbox: {
+        about: async () => (works ? 'It reaches no sites.' : undefined),
+        async wrap({ command, folder }) {
+          if (command === 'echo broken') throw new Error('No sandbox.');
+          wrapped.push(`${command} in ${folder}`);
+          return {
+            command: 'echo inside',
+            end: async (output) => (output.includes('inside') ? 'Kept from a site.' : undefined),
+          };
+        },
+      },
+    },
+  });
+  await give();
+  const scope = await job();
+  const infos = await (await gateways()).toolsFor(scope);
+  const shown = infos.find(({ name }) => name === 'run_command')!;
+  expect(shown.description).toContain('It reaches no sites.');
+  expect(JSON.stringify(shown.input)).toContain('outside');
+
+  // The person sees the command itself, and "always" is for it in the sandbox.
+  const id = 'inside';
+  const waits = { code: 'needs_approval' };
+  await expect(use(scope, 'run_command', { command: 'echo hi' }, id)).rejects.toMatchObject(waits);
+  const [first] = await runtime.rules.waiting(person());
+  expect(first!.action.details).toMatchObject({ command: 'echo hi', outside: false });
+  const [{ text: _, ...keep }] = first!.suggested as [{ text: string }];
+  await runtime.rules.answer(person(), first!.approvalId, 'allow', keep as never);
+  const result = await use(scope, 'run_command', { command: 'echo hi' }, id);
+  expect(result).toMatchObject({ command: 'echo hi', exit: 0, sandbox: 'Kept from a site.' });
+  expect(result['output']).toContain('inside');
+  expect(wrapped).toEqual([`echo hi in ${work}`]);
+
+  // Outside of it, that rule does not count, and neither does it once the sandbox stops working.
+  const outside = { command: 'echo hi', outside: true };
+  await expect(use(scope, 'run_command', outside)).rejects.toMatchObject(waits);
+  const [second] = await runtime.rules.waiting(person());
+  expect(second!.action.summary).toContain('outside the sandbox');
+  expect(second!.action.details).toMatchObject({ outside: true });
+  await runtime.rules.answer(person(), second!.approvalId, 'deny');
+  const out = await allowed(scope, 'run_command', { command: 'echo out', outside: true });
+  expect(out['output']).toContain('out');
+  works = false;
+  await expect(use(scope, 'run_command', { command: 'echo hi' })).rejects.toMatchObject(waits);
+  const [third] = await runtime.rules.waiting(person());
+  await runtime.rules.answer(person(), third!.approvalId, 'deny');
+  expect(wrapped).toHaveLength(1);
+
+  // A command that cannot be put into the sandbox is not run.
+  works = true;
+  await expect(allowed(scope, 'run_command', { command: 'echo broken' })).rejects.toBeDefined();
+});
