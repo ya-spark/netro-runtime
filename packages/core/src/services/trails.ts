@@ -25,6 +25,8 @@ export interface TrailsOptions {
   clean: (text: string) => string;
   /** The file that a tool call wrote. */
   fileOf: (workspaceId: Id, callId: Id) => Promise<ChatFile | undefined>;
+  /** Told when a job ended, or waits for a person, so that its agent is free. */
+  rested?: (workspaceId: Id, job: Job) => void;
 }
 
 /** What a tool was used on, in the order they say most about it. */
@@ -122,6 +124,18 @@ export class Trails {
     }
   }
 
+  /** What a job that is worked on did so far, without what it is saying. */
+  now(jobId: Id): Trail | undefined {
+    const live = this.live.get(jobId);
+    if (!live) return undefined;
+    const { steps, ms } = trailOf(live);
+    return { steps: steps.map((step) => this.cleaned(step)), ms };
+  }
+
+  private cleaned(step: TrailStep): TrailStep {
+    return step.type === 'tool' ? step : { ...step, text: this.options.clean(step.text) };
+  }
+
   async inChat(workspaceId: Id, chatId: Id): Promise<{ [jobId: Id]: Trail }> {
     const rows = await this.options.db
       .selectFrom('trails')
@@ -173,6 +187,7 @@ export class Trails {
     this.ended.set(chatId, Date.now());
     this.live.delete(id);
     for (const tell of live.tell) tell();
+    if (!this.stopped) this.options.rested?.(live.workspaceId, live.job);
   }
 
   /** One stretch of work, until the job ends or waits. */
@@ -267,11 +282,7 @@ export class Trails {
   private async save(live: Live): Promise<void> {
     const { steps, ms } = trailOf(live);
     const kept = {
-      steps: JSON.stringify(
-        steps.map((step) =>
-          step.type === 'tool' ? step : { ...step, text: this.options.clean(step.text) },
-        ),
-      ),
+      steps: JSON.stringify(steps.map((step) => this.cleaned(step))),
       ms,
     };
     const { workspaceId, job } = live;

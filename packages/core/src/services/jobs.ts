@@ -8,8 +8,10 @@ import {
   PluginFailure,
   type Framework,
   type Scope,
+  type Task,
   toFailure,
 } from '@netro-runtime/contracts';
+import { sql } from 'kysely';
 import type { Database } from '../data/database.js';
 import type { Log } from '../data/log.js';
 import type { Tables } from '../data/tables.js';
@@ -31,10 +33,15 @@ export interface JobsOptions {
   /** Told that a person let a job go on, so that it may spend as much again. */
   goOn: (workspaceId: Id, jobId: Id) => Promise<void>;
   framework: () => Promise<Framework>;
+  /** Whether each agent takes one job at a time. */
+  oneAtATime: boolean;
   /** Ends what a job is doing on the computer, such as a command. */
   halt: (jobId: Id) => void;
   projects: Projects;
 }
+
+/** How many tasks that ended are shown. */
+const mostEnded = 50;
 
 export interface Request {
   agentId: Id;
@@ -49,15 +56,26 @@ export interface Request {
 }
 
 type Row = Tables['jobs'];
+type Outcome = NonNullable<Task['outcome']>;
 
 /**
  * Hands work to the framework, and sees that it is carried on: after a restart, after a person
  * answers, and after "Pause everything". The framework does the work.
  */
 export class Jobs {
+  /** So that two jobs for one agent are not both seen as the only one. */
+  private readonly turns = new Map<string, Promise<void>>();
+  /** Those who watch a job that has not begun. */
+  private readonly watching = new Map<Id, Set<() => void>>();
+
   constructor(private readonly options: JobsOptions) {
     options.events.on('core', 'approval.answered', (scope, data) => this.answered(scope, [data]));
     options.events.on('core', 'job.finished', async (scope, { jobId, status }) => {
+      await this.options.db
+        .updateTable('tasks')
+        .set({ outcome: status as Outcome })
+        .where((is) => is.and({ workspaceId: scope.workspaceId, jobId }))
+        .execute();
       // A failed job can still be tried again.
       if (status !== 'failed') await this.mark(scope.workspaceId, jobId, 'ended');
       if (status === 'done') await this.replaceAnswers(scope, jobId);
@@ -126,12 +144,205 @@ export class Jobs {
         messageId,
         fromType: from.type,
         fromId: from.id,
-        state: 'open',
+        state: this.options.oneAtATime ? 'listed' : 'open',
         at: new Date().toISOString(),
       })
       .execute();
-    await this.work(workspaceId, job);
+    await this.options.db
+      .insertInto('tasks')
+      .values((is) => ({
+        workspaceId,
+        jobId: id,
+        place: is
+          .selectFrom('tasks')
+          .select(sql<number>`coalesce(max(place), 0) + 1`.as('next'))
+          .where('workspaceId', '=', workspaceId),
+        outcome: null,
+      }))
+      .execute();
+    if (this.options.oneAtATime) await this.next(workspaceId, agentId, id);
+    else await this.work(workspaceId, job);
     return job;
+  }
+
+  /** Called when an agent may be free, to have it take the next job on its list. */
+  rested(workspaceId: Id, { agentId }: Job): void {
+    this.next(workspaceId, agentId).catch((error: unknown) => {
+      this.options.log('error', 'core', 'Could not start the next job', {
+        problem: toFailure(error).message,
+      });
+    });
+  }
+
+  /** Only a job that is worked on keeps its agent busy, and not one that waits for a person. */
+  private next(workspaceId: Id, agentId: Id, asked?: Id): Promise<void> {
+    const key = `${workspaceId}/${agentId}`;
+    const turn = (this.turns.get(key) ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(() => this.take(workspaceId, agentId, asked));
+    this.turns.set(key, turn);
+    const done = () => {
+      if (this.turns.get(key) === turn) this.turns.delete(key);
+    };
+    turn.then(done, done);
+    return turn;
+  }
+
+  private async take(workspaceId: Id, agentId: Id, asked?: Id): Promise<void> {
+    if (this.options.pause.isOn(workspaceId)) return;
+    const mine = (await this.rows(workspaceId)).filter((row) => row.agentId === agentId);
+    const listed = await this.inOrder(mine.filter(({ state }) => state === 'listed'));
+    if (listed.length === 0) return;
+    const framework = await this.options.framework();
+    for (const row of mine.filter(({ state }) => state === 'open')) {
+      const own = this.scopeOf(workspaceId, job(row));
+      const status = await framework.status(own, row.id).catch(() => undefined);
+      if (status === 'running' || status === 'queued') return;
+    }
+    for (const row of listed) {
+      if (!(await this.options.chats.get(this.scopeOf(workspaceId, job(row)), row.chatId))) {
+        // Its chat was deleted.
+        await this.end(workspaceId, row);
+        continue;
+      }
+      await this.mark(workspaceId, row.id, 'open');
+      try {
+        await this.work(workspaceId, job(row));
+        this.wake(row.id);
+        return;
+      } catch (error) {
+        this.wake(row.id);
+        if (row.id === asked) throw error;
+        this.options.log('error', 'core', 'Could not start a job', {
+          jobId: row.id,
+          problem: toFailure(error).message,
+        });
+      }
+    }
+  }
+
+  private wake(jobId: Id) {
+    const watching = this.watching.get(jobId);
+    this.watching.delete(jobId);
+    for (const wake of watching ?? []) wake();
+  }
+
+  /** Takes a job that has not begun off the list. The framework never heard of it. */
+  private async end(workspaceId: Id, row: Row) {
+    await this.mark(workspaceId, row.id, 'ended');
+    this.wake(row.id);
+    const own = this.scopeOf(workspaceId, job(row));
+    this.options.events.emit(own, 'job.finished', { jobId: row.id, status: 'stopped' });
+  }
+
+  private async inOrder(rows: Row[]): Promise<Row[]> {
+    if (rows.length === 0) return rows;
+    const places = await this.options.db
+      .selectFrom('tasks')
+      .select(['jobId', 'place'])
+      .where(
+        'jobId',
+        'in',
+        rows.map(({ id }) => id),
+      )
+      .execute();
+    const at = new Map(places.map(({ jobId, place }) => [jobId, place]));
+    return rows.sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
+  }
+
+  /**
+   * What an agent works on, then what is on its list, in order, and then what ended, newest
+   * first. Without an agent, those of every agent.
+   */
+  async list(scope: Scope, agentId?: Id): Promise<Task[]> {
+    const { workspaceId } = this.person(scope);
+    const { db } = this.options;
+    const ofAgent = (rows: Row[]) =>
+      rows.filter((row) => agentId === undefined || row.agentId === agentId);
+    const rows = ofAgent(await this.rows(workspaceId));
+    const begun: Task[] = [];
+    for (const row of rows.filter(({ state }) => state !== 'listed')) {
+      const status = await this.status(scope, row.id).catch(() => undefined);
+      if (!status || ['done', 'stopped', 'failed'].includes(status)) continue;
+      const trail = this.options.trails.now(row.id);
+      begun.push({ ...(await this.task(row, status)), ...(trail && { trail }) });
+    }
+    const listed = await Promise.all(
+      (await this.inOrder(rows.filter(({ state }) => state === 'listed'))).map((row) =>
+        this.task(row, 'queued'),
+      ),
+    );
+    let query = db
+      .selectFrom('jobs')
+      .innerJoin('tasks', (join) =>
+        join
+          .onRef('tasks.jobId', '=', 'jobs.id')
+          .onRef('tasks.workspaceId', '=', 'jobs.workspaceId'),
+      )
+      .selectAll('jobs')
+      .select('tasks.outcome')
+      .where('jobs.workspaceId', '=', workspaceId)
+      .where('tasks.outcome', 'is not', null)
+      .orderBy('jobs.at', 'desc')
+      .limit(mostEnded);
+    if (agentId !== undefined) query = query.where('jobs.agentId', '=', agentId);
+    const over: Task[] = [];
+    for (const row of await query.execute()) {
+      const outcome = row.outcome!;
+      if (begun.some((one) => one.job.id === row.id)) continue;
+      if (listed.some((one) => one.job.id === row.id)) continue;
+      const said = await db
+        .selectFrom('messages')
+        .select('text')
+        .where((is) => is.and({ workspaceId, chatId: row.chatId, jobId: row.id, from: 'agent' }))
+        .orderBy('seq', 'desc')
+        .limit(1)
+        .executeTakeFirst();
+      over.push({
+        ...(await this.task(row, outcome)),
+        outcome,
+        ...(said && { result: said.text }),
+      });
+    }
+    return [...begun, ...listed, ...over];
+  }
+
+  private async task(row: Row, status: JobStatus): Promise<Task> {
+    const message = await this.options.db
+      .selectFrom('messages')
+      .select('text')
+      .where((is) => is.and({ workspaceId: row.workspaceId, id: row.messageId }))
+      .executeTakeFirst();
+    return { job: job(row), status, text: message?.text ?? '', at: row.at };
+  }
+
+  /** Puts a job that has not begun before another one, or last. */
+  async move(scope: Scope, jobId: Id, before?: Id): Promise<void> {
+    const { workspaceId, row } = await this.find(scope, jobId);
+    const all = (await this.rows(workspaceId, 'listed')).filter(
+      ({ agentId }) => agentId === row.agentId,
+    );
+    const others = (await this.inOrder(all)).filter(({ id }) => id !== jobId);
+    const at = before === undefined ? others.length : others.findIndex(({ id }) => id === before);
+    if (row.state !== 'listed' || at < 0) {
+      throw new PluginFailure('invalid', 'Only tasks that have not begun can be moved.');
+    }
+    const places = others.map(({ id }) => id).toSpliced(at, 0, jobId);
+    await this.options.db.transaction().execute(async (db) => {
+      const { place } = await db
+        .selectFrom('tasks')
+        .select((is) => is.fn.min('place').as('place'))
+        .where('workspaceId', '=', workspaceId)
+        .where('jobId', 'in', places)
+        .executeTakeFirstOrThrow();
+      for (const [index, id] of places.entries()) {
+        await db
+          .updateTable('tasks')
+          .set({ place: Number(place) + index })
+          .where((is) => is.and({ workspaceId, jobId: id }))
+          .execute();
+      }
+    });
   }
 
   /** Has the framework work on a job, and keeps what it does. */
@@ -164,7 +375,7 @@ export class Jobs {
 
   /** Changes what a running job is to do. */
   async redirect(scope: Scope, jobId: Id, text: string): Promise<void> {
-    const { workspaceId, job, own } = await this.find(scope, jobId);
+    const { workspaceId, job, own, row } = await this.find(scope, jobId);
     this.refuseIfPaused(workspaceId);
     const message = await this.options.chats.add(
       own,
@@ -176,6 +387,8 @@ export class Jobs {
       .set({ messageId: message.id })
       .where((is) => is.and({ workspaceId, id: jobId }))
       .execute();
+    // One that has not begun starts with the new message.
+    if (row.state === 'listed') return;
     await this.interrupt(jobId, (framework) => framework.redirect(own, jobId, message.id));
     this.options.trails.turned(jobId);
     this.options.trails.follow(own, job);
@@ -183,13 +396,35 @@ export class Jobs {
 
   /** What was done so far, and then each step as it is taken. */
   async watch(scope: Scope, jobId: Id): Promise<AsyncIterable<JobEvent>> {
-    const { job, own } = await this.find(scope, jobId);
-    return this.options.trails.watch(own, job);
+    const { job, own, row } = await this.find(scope, jobId);
+    const { trails } = this.options;
+    if (row.state !== 'listed') return trails.watch(own, job);
+    const begun = new Promise<void>((wake) => {
+      const watching = this.watching.get(jobId) ?? new Set();
+      this.watching.set(jobId, watching.add(wake));
+    });
+    // It may have begun since it was looked up.
+    if ((await this.find(scope, jobId)).row.state !== 'listed') this.wake(jobId);
+    const state = async () => (await this.find(scope, jobId)).row.state;
+    return (async function* () {
+      yield { type: 'trail', trail: { steps: [], ms: 0 }, text: '' };
+      await begun;
+      if ((await state()) !== 'ended') yield* trails.watch(own, job);
+    })();
   }
 
   async status(scope: Scope, jobId: Id): Promise<JobStatus> {
-    const { own } = await this.find(scope, jobId);
-    return (await this.options.framework()).status(own, jobId);
+    const { own, row } = await this.find(scope, jobId);
+    if (row.state === 'listed') return 'queued';
+    try {
+      return await (await this.options.framework()).status(own, jobId);
+    } catch (error) {
+      // Taken off the list before it began.
+      if (row.state === 'ended' && isPluginError(error) && error.code === 'not_found') {
+        return 'stopped';
+      }
+      throw error;
+    }
   }
 
   /** The jobs of a chat that are not finished, oldest first. */
@@ -200,7 +435,10 @@ export class Jobs {
     const found: { job: Job; status: JobStatus }[] = [];
     for (const row of rows.filter((item) => item.chatId === chatId)) {
       const own = this.scopeOf(workspaceId, job(row));
-      const status = await framework.status(own, row.id).catch(() => undefined);
+      const status =
+        row.state === 'listed'
+          ? 'queued'
+          : await framework.status(own, row.id).catch(() => undefined);
       if (status && status !== 'done' && status !== 'stopped') {
         found.push({ job: job(row), status });
       }
@@ -213,24 +451,40 @@ export class Jobs {
     const { workspaceId, job } = await this.find(scope, jobId);
     this.refuseIfPaused(workspaceId);
     if (by === 'person') await this.options.goOn(workspaceId, jobId);
-    await this.work(workspaceId, job);
+    if (!this.options.oneAtATime) return this.work(workspaceId, job);
+    if ((await this.status(scope, jobId)) !== 'failed') return;
+    await this.options.db
+      .updateTable('tasks')
+      .set({ outcome: null })
+      .where((is) => is.and({ workspaceId, jobId }))
+      .execute();
+    await this.mark(workspaceId, jobId, 'listed');
+    await this.next(workspaceId, job.agentId, jobId);
   }
 
   async pause(scope: Scope, jobId: Id): Promise<void> {
-    const { own } = await this.find(scope, jobId);
+    const { own, row } = await this.find(scope, jobId);
+    refuseIfListed(row);
     await this.interrupt(jobId, (framework) => framework.pause(own, jobId));
   }
 
   async resume(scope: Scope, jobId: Id): Promise<void> {
-    const { workspaceId, job, own } = await this.find(scope, jobId);
+    const { workspaceId, job, own, row } = await this.find(scope, jobId);
     this.refuseIfPaused(workspaceId);
+    refuseIfListed(row);
     await this.options.goOn(workspaceId, jobId);
     await (await this.options.framework()).resume(own, jobId);
     this.options.trails.follow(own, job);
   }
 
   async stop(scope: Scope, jobId: Id): Promise<void> {
-    const { workspaceId, own } = await this.find(scope, jobId);
+    const { workspaceId, job, own, row } = await this.find(scope, jobId);
+    if (row.state === 'listed') {
+      // Not while it is being started.
+      await this.turns.get(`${workspaceId}/${job.agentId}`)?.catch(() => undefined);
+      const now = await this.find(scope, jobId);
+      if (now.row.state === 'listed') return this.end(workspaceId, row);
+    }
     await this.interrupt(jobId, (framework) => framework.stop(own, jobId));
     await this.mark(workspaceId, jobId, 'ended');
   }
@@ -249,6 +503,14 @@ export class Jobs {
           this.options.trails.follow(own, job(row));
         }
       });
+    }
+    if (!held) await this.nextOfEach(workspaceId);
+  }
+
+  private async nextOfEach(workspaceId?: Id): Promise<void> {
+    const listed = await this.rows(workspaceId, 'listed');
+    for (const row of new Map(listed.map((row) => [`${row.workspaceId}/${row.agentId}`, row]))) {
+      this.rested(row[1].workspaceId, job(row[1]));
     }
   }
 
@@ -269,7 +531,7 @@ export class Jobs {
   /** Carries on with what the product was doing when it stopped. */
   async carryOn(): Promise<void> {
     for (const row of await this.rows()) {
-      if (this.options.pause.isOn(row.workspaceId)) continue;
+      if (row.state === 'listed' || this.options.pause.isOn(row.workspaceId)) continue;
       await this.each(row, async (framework, own) => {
         const status = await framework.status(own, row.id).catch((error: unknown) => {
           // The framework had not saved it yet.
@@ -286,6 +548,7 @@ export class Jobs {
         }
       });
     }
+    await this.nextOfEach();
   }
 
   /** Passes a person's answers on to the job that waits for them. */
@@ -361,7 +624,7 @@ export class Jobs {
       .executeTakeFirst();
     if (!row) throw new PluginFailure('not_found', 'That job does not exist.');
     const found = job(row);
-    return { workspaceId, job: found, own: this.scopeOf(workspaceId, found) };
+    return { workspaceId, row, job: found, own: this.scopeOf(workspaceId, found) };
   }
 
   private refuseIfPaused(workspaceId: Id) {
@@ -384,6 +647,10 @@ export class Jobs {
     query = state ? query.where('state', '=', state) : query.where('state', '!=', 'ended');
     return query.execute();
   }
+}
+
+function refuseIfListed({ state }: Row) {
+  if (state === 'listed') throw new PluginFailure('invalid', 'That task has not begun yet.');
 }
 
 function job({ id, agentId, chatId, messageId, fromType, fromId }: Row): Job {

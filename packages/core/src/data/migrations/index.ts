@@ -9,6 +9,7 @@ import * as edits from './0008-edits.js';
 import * as trails from './0013-trails.js';
 import * as framework from './0014-framework.js';
 import * as folders from './0015-folders.js';
+import * as tasks from './0016-tasks.js';
 import * as projects from './0017-projects.js';
 
 /**
@@ -29,5 +30,6 @@ export const migrations: Record<string, Required<Migration>> = {
   '0013-trails': trails,
   '0014-framework': framework,
   '0015-folders': folders,
+  '0016-tasks': tasks,
   '0017-projects': projects,
 };
