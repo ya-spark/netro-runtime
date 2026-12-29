@@ -2,7 +2,13 @@ import type { Id, Scope, Time } from './basics.js';
 import type { Base } from './plugin.js';
 
 export interface Incoming {
+  /** Where to send the answer. */
   chatId: Id;
+  /**
+   * Set when others can read it too, such as a channel of a team. Only messages meant for the
+   * agent come from there.
+   */
+  place?: { id: Id; name: string };
   senderId: Id;
   senderName: string;
   text: string;
