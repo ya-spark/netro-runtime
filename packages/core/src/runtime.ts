@@ -70,6 +70,13 @@ export interface Product {
   profile?(scope: Scope): Promise<string>;
   /** Puts the product's own tools beside those of the gateways. They go through the gate too. */
   beside?(gateways: Gateways): Gateways;
+  /**
+   * Stands around every tool call of an agent, also those of the runtime itself, such as for
+   * folders. It can hide a tool, keep a copy before a change, or add a note to a result. The gate
+   * is behind it, so it cannot make an action happen that is not allowed. A call that waits for a
+   * person comes again with the same id once they answered.
+   */
+  around?(gateways: Gateways): Gateways;
   /** What one of those tools does, in the words of a permission rule. */
   toolWords?(id: string, tool: string): string | undefined;
   /** The names of document libraries, for the words of a rule. */
@@ -537,7 +544,8 @@ export class NetroRuntime {
     }
     if (used.type === 'gateways') {
       const own = this.options.product?.beside?.(calls as Gateways) ?? (calls as Gateways);
-      return this.folders.beside(this.chatFiles.beside(own)) as Interfaces[T];
+      const all = this.folders.beside(this.chatFiles.beside(own));
+      return (this.options.product?.around?.(all) ?? all) as Interfaces[T];
     }
     if (used.type === 'agents') {
       // A plugin may look. Only a person says what an agent is and what it may reach.

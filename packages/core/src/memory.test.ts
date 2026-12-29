@@ -15,9 +15,12 @@ let folder: DataFolder;
 let runtime: NetroRuntime;
 /** What the product was asked about limits. */
 let asked: { chatId?: string; projectId?: string }[];
+/** The tools that an agent used, as the product saw them. */
+let around: string[];
 
 beforeEach(async () => {
   asked = [];
+  around = [];
   folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
   const packages = async (path: string) => {
     const root = fileURLToPath(new URL(path, import.meta.url));
@@ -32,6 +35,15 @@ beforeEach(async () => {
         asked.push(about);
         return undefined;
       },
+      around: (gateways) => ({
+        ...gateways,
+        toolsFor: async (scope) =>
+          (await gateways.toolsFor(scope)).filter(({ name }) => name !== 'folder_search'),
+        call: async (scope, call) => {
+          around.push(call.tool);
+          return { noted: await gateways.call(scope, call) };
+        },
+      }),
     },
     packages: [
       ...(await packages('../test-plugins/good/')).filter((i) => !ours.includes(i.manifest.type)),
@@ -165,4 +177,28 @@ test('a project goes with its memory, and its chats stay', async () => {
   expect(await runtime.projects.around(own)).toEqual({ chatId: job.chatId });
   expect(await runtime.chats.get(person(), job.chatId)).toBeDefined();
   await expect(say('Hello once more', app)).rejects.toThrow('That project does not exist.');
+});
+
+test('a product stands around the tools of the runtime itself', async () => {
+  const { agentId } = await say('Good morning to you');
+  const path = await mkdtemp(join(tmpdir(), 'netrobot-work-'));
+  await runtime.folders.save(person(), {
+    agentId,
+    path,
+    access: 'read',
+    commands: false,
+    trusted: true,
+  });
+  const { id, chatId } = await say('use folder_list, folder_search');
+  await rm(path, { recursive: true });
+  expect(around).toContain('folder_list');
+  const { steps } = (await runtime.trails.inChat('home', chatId))[id]!;
+  expect(steps).toMatchObject([{ action: 'folder_list', state: 'done' }, {}]);
+  const [row] = await runtime.db
+    .selectFrom('calls')
+    .select('result')
+    .where('jobId', '=', id)
+    .execute();
+  // The gate is behind it, so what it adds is not what was done.
+  expect(row!.result).not.toContain('noted');
 });

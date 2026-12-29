@@ -31,7 +31,19 @@ export interface TrailsOptions {
 
 /** What a tool was used on, in the order they say most about it. */
 const telling = [
-  ...['query', 'words', 'url', 'file', 'name', 'title', 'agent', 'schedule', 'plugin'],
+  ...[
+    'command',
+    'path',
+    'query',
+    'words',
+    'url',
+    'file',
+    'name',
+    'title',
+    'agent',
+    'schedule',
+    'plugin',
+  ],
   ...['subject', 'to', 'text', 'task'],
 ];
 const longestAbout = 120;

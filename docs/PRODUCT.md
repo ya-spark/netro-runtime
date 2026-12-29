@@ -23,6 +23,26 @@ const product: Product = {
 
 It covers every action that goes through the permission gate: tools, files, commands and messages. Saving a memory and writing a file into the chat do not go through it, as they change nothing outside the product.
 
+## Around the tools
+
+`around` stands around every tool call of an agent, also those for folders and commands:
+
+```ts
+const product: Product = {
+  around: (gateways) => ({
+    ...gateways,
+    call: async (scope, call) => {
+      if (call.tool === 'run_command') await keepCopy();
+      return gateways.call(scope, call);
+    },
+  }),
+};
+```
+
+Use it to hide a tool, to keep a copy before a change, or to add a note to a result. The permission gate is behind it, so nothing here makes an action happen that is not allowed. A call that waits for a person fails with `needs_approval`, and comes again with the same id once they answered.
+
+To add tools, use `beside`.
+
 ## Projects
 
 A project keeps the chats of one piece of work together, with a memory of their own.
