@@ -1,4 +1,13 @@
-import type { Activity, Chat, FileInfo, Id, Job, Message, Time } from '@netro-runtime/contracts';
+import type {
+  Activity,
+  AgentFolder,
+  Chat,
+  FileInfo,
+  Id,
+  Job,
+  Message,
+  Time,
+} from '@netro-runtime/contracts';
 import type { Generated } from 'kysely';
 
 /**
@@ -86,6 +95,20 @@ export interface Tables {
     name: string;
     version: number;
   };
+  /** Folders on this computer that a person lets an agent use. */
+  folders: {
+    workspaceId: Id;
+    id: Id;
+    agentId: Id;
+    /** The real path, with no links in it. */
+    path: string;
+    access: AgentFolder['access'];
+    commands: number;
+    trusted: number;
+    at: Time;
+  };
+  /** Files as a job last read them, so that it never replaces what it has not seen. */
+  folderReads: { workspaceId: Id; jobId: Id; path: string; hash: string; at: Time };
   /** What agents have been asked to do, so that it is carried on after a restart. */
   jobs: {
     workspaceId: Id;

@@ -8,6 +8,7 @@ import * as usage from './0006-usage.js';
 import * as edits from './0008-edits.js';
 import * as trails from './0013-trails.js';
 import * as framework from './0014-framework.js';
+import * as folders from './0015-folders.js';
 
 /**
  * Every change to the runtime's own tables, oldest first. A product has a list of its own. One that has been released never changes again.
@@ -26,4 +27,5 @@ export const migrations: Record<string, Required<Migration>> = {
   '0008-edits': edits,
   '0013-trails': trails,
   '0014-framework': framework,
+  '0015-folders': folders,
 };

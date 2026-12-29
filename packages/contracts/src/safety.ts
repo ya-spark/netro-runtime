@@ -9,6 +9,12 @@ export type Effect =
 /** A person is asked every time. No rule can allow these in advance, and the core checks it too. */
 export const alwaysAsk: readonly Effect[] = ['spend', 'erase'];
 
+/**
+ * A rule allows an action with one of these only if it names exactly that one. So "may run
+ * commands" is never enough, and the core checks it too.
+ */
+export const namedTargets: readonly string[] = ['command', 'secret'];
+
 export interface Action {
   /** Such as "gmail.send". */
   name: string;

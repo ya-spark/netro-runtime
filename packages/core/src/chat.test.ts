@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -185,6 +185,36 @@ describe.each(['langgraph', 'strands'])('with %s', (framework) => {
     await runtime.chats.delete(person(), chatId);
     expect(await readdir(folder.files)).toEqual([]);
     expect(await runtime.trails.inChat('home', chatId)).toEqual({});
+  });
+
+  test('an agent works in a folder, asks before a command, and stops it when paused', async () => {
+    await start(framework);
+    const work = await mkdtemp(join(await realpath(tmpdir()), 'netro-work-'));
+    const [netro] = await (await runtime.plugins.use('agents')).list(person());
+    const access = { access: 'change', commands: true, trusted: true } as const;
+    await runtime.folders.save(person(), { agentId: netro!.id, path: work, ...access });
+    const code = "require('fs').writeFileSync('ran','');setTimeout(()=>{},60000)";
+    const command = `"${process.execPath}" -e "${code}"`;
+    says = [
+      { call: { name: 'folder_write', arguments: { path: 'a.txt', text: 'Exactly "this".' } } },
+      { call: { name: 'folder_read', arguments: { path: 'a.txt' } } },
+      { call: { name: 'run_command', arguments: { command } } },
+      { content: 'All done.' },
+    ];
+    const { id, chatId } = await say('Work in my folder');
+    await ended(id, 'waiting');
+    expect(asked.at(-1)!.messages.at(-1)!.content).toContain('Exactly');
+    const [waiting] = await runtime.rules.waiting(person());
+    expect(waiting!.action.details).toMatchObject({ command });
+    await runtime.rules.answer(person(), waiting!.approvalId, 'allow');
+    await soon(async () => expect(await readdir(work)).toContain('ran'));
+    await runtime.jobs.pause(person(), id);
+    await ended(id, 'paused');
+    await runtime.jobs.resume(person(), id);
+    await ended(id);
+    expect(asked.at(-1)!.messages.at(-1)!.content).toContain('stopped before it ended');
+    expect((await messages(chatId)).at(-1)).toBe('All done.');
+    await rm(work, { recursive: true, maxRetries: 10 });
   });
 
   test('one who writes from a channel is not offered files they could not see', async () => {

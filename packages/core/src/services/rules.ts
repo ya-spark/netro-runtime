@@ -57,7 +57,10 @@ export class Rules {
       else if (name === 'library') {
         const libraries = await this.options.libraries(scope, values);
         words += ` in ${libraries.map((library) => `"${library}"`).join(', ')}`;
-      } else words += `, only for ${name} ${values.join(', ')}`;
+      } else if (name === 'folder') words += ` in ${values.join(' and ')}`;
+      else if (name === 'command') words += `, only ${values.map((it) => `"${it}"`).join(', ')}`;
+      else if (name === 'secret') words += `, only the file ${values.join(', ')}`;
+      else words += `, only for ${name} ${values.join(', ')}`;
     }
     return until === undefined ? words : `${words}, until ${until.slice(0, 10)}`;
   }

@@ -1,5 +1,5 @@
 import type { Action, Answer, Approval, Core, Permission, Safety, Scope } from '../index.js';
-import { alwaysAsk, healthy, PluginFailure } from '../index.js';
+import { alwaysAsk, healthy, namedTargets, PluginFailure } from '../index.js';
 import { records } from './records.js';
 
 type Asked = Pick<Action, 'name' | 'effect' | 'targets'>;
@@ -9,6 +9,12 @@ function matches(rule: Permission, action: Asked, agentId: string | undefined): 
   if (rule.until !== undefined && Date.parse(rule.until) <= Date.now()) return false;
   const { action: wanted } = rule;
   if (typeof wanted === 'string' ? wanted !== action.name : wanted.effect !== action.effect) {
+    return false;
+  }
+  if (
+    rule.answer === 'allow' &&
+    namedTargets.some((name) => action.targets[name] && !rule.only[name])
+  ) {
     return false;
   }
   const limits = Object.entries(rule.only);
@@ -72,7 +78,9 @@ export async function exampleSafety(core: Core): Promise<Safety> {
           ? []
           : [
               { agentId, action: name, only: targets },
-              { agentId, action: name, only: {} },
+              ...(namedTargets.some((target) => targets[target])
+                ? []
+                : [{ agentId, action: name, only: {} }]),
             ],
       });
       return { answer, ...from, approvalId: approval.id };

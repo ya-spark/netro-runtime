@@ -6,6 +6,7 @@ import {
   type Effect,
   type Id,
   type Json,
+  namedTargets,
   type Permission,
   PluginFailure,
   type Safety,
@@ -282,9 +283,10 @@ class Work {
       return this.refuse(new PluginFailure('not_allowed', decision.reason), by);
     }
     if (decision.answer === 'allow') {
-      if (!asksAlways) return by;
-      const mustAsk =
-        'A person must be asked about this every time, and the safety plugin did not.';
+      const open = namedTargets.filter((target) => targets[target]);
+      if (!asksAlways && (open.length === 0 || (await this.names(decision.ruleId, open))))
+        return by;
+      const mustAsk = 'A person must be asked about this, and the safety plugin did not.';
       return this.refuse(new PluginFailure('not_allowed', mustAsk), 'no answer');
     }
     const { approvalId } = decision;
@@ -306,6 +308,15 @@ class Work {
     } catch {
       return this.refuse(noAnswer(), 'no answer');
     }
+  }
+
+  /** Whether a rule names every one of these targets, as it must for a command. */
+  private async names(ruleId: Id | undefined, names: string[]): Promise<boolean> {
+    const rules = await this.ask((safety) => safety.rules(this.scope));
+    const rule = Array.isArray(rules) ? rules.find((item) => item?.id === ruleId) : undefined;
+    return names.every((name) =>
+      this.action.targets[name]!.every((value) => rule?.only?.[name]?.includes(value)),
+    );
   }
 
   /** Keeps the wording, so that the history makes sense after the rule is gone. */

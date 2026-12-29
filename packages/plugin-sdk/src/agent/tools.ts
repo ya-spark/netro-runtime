@@ -107,6 +107,8 @@ export async function toolsOf(run: Run): Promise<ToolInfo[]> {
 /** What the model is asked next: its answer is told live, and checked. */
 export async function ask(run: Run, messages: ModelMessage[]): Promise<ModelMessage> {
   const { core, scope, job, stop, tell } = run;
+  // Stopped while a tool was in use. Asking now would only cost money.
+  stop.throwIfAborted();
   const agent = await (await core.use('agents')).get(scope, job.agentId);
   if (!agent?.model) throw new PluginFailure('invalid', 'This agent has no AI model.');
   const models = await core.use('models', agent.model.pluginId);
