@@ -1,6 +1,6 @@
 # Queue
 
-**Step 1 is being built, inside `netrobot`.** Step 2 waits for Yaseen's go-ahead. The [plan](docs/PLAN.md) has the reasons.
+**Step 1 is done, inside `netrobot`.** Step 2 waits for Yaseen's go-ahead. The [plan](docs/PLAN.md) has the reasons.
 
 The work for the runtime, in order. Take the first queued item whose needs are done. Specs are written once the [open choices](docs/PLAN.md#still-open) are settled.
 
@@ -14,11 +14,11 @@ The runtime starts without NetroBot, while all the code is still in one repo.
 
 | Item | What it adds | Repo | Needs | Status |
 | --- | --- | --- | --- | --- |
-| R01 The line | A list of what is runtime and what is NetroBot, and a check that stops the runtime from importing the rest | netrobot | None | In review |
-| R02 Two classes | The runtime starts by itself, and NetroBot adds its data folder, profile text, tools and services to it | netrobot | R01 | In progress |
-| R03 Own tables | Separate lists of database steps, tried on data made by today's version | netrobot | R02 | In progress |
-| R04 Names | `netro.plugin.json`, a runtime version for each plugin, and "agent framework" for LangGraph and Strands | netrobot | R02 | In progress |
-| R05 Proof | A test program with no web app, sign-in or main assistant that runs an agent, asks for an approval, restarts and finishes | netrobot | R02, R03 | In progress |
+| R01 The line | A list of what is runtime and what is NetroBot, and a check that stops the runtime from importing the rest | netrobot | None | Done |
+| R02 Two classes | The runtime starts by itself, and NetroBot adds its data folder, profile text, tools and services to it | netrobot | R01 | Done |
+| R03 Own tables | Separate lists of database steps, tried on data made by today's version | netrobot | R02 | Done |
+| R04 Names | `netro.plugin.json`, a runtime version for each plugin, and "agent framework" for LangGraph and Strands | netrobot | R02 | Done |
+| R05 Proof | A test program with no web app, sign-in or main assistant that runs an agent, asks for an approval, restarts and finishes | netrobot | R02, R03 | Done |
 
 ## 2. Move
 

@@ -7,7 +7,7 @@ Last updated: 29 December 2026. Yaseen agreed to start step 1. No code has moved
 - The runtime gets its own repo, `netro-runtime`. Netro Assistant, Netro Agents and Netro Code share it.
 - The agent framework is the user's choice, starting with LangGraph. Netroflow comes later, and nothing depends on it.
 - `netrobot` has priority 1 and `netro-code` priority 2. `netro-gateway` grows alongside both.
-- Step 1 is under way inside `netrobot`. Yaseen is asked again before step 2, when code moves.
+- Step 1 is done, inside `netrobot`. Yaseen is asked again before step 2, when code moves.
 - Netro Code stays private, and building it starts after the shared runtime is ready.
 
 The rest is a proposal, corrected with what step 1 showed.
@@ -55,8 +55,8 @@ Checked in the `netrobot` code on 29 December 2026.
 | `packages/plugin-sdk` | All of it: the agent helpers, model helpers and test kits | Nothing |
 | `packages/core`, base | Plugin loader, separate plugin processes, replacing and recovering plugins, database, encrypted keys, activity log, backups | The recovery page |
 | `packages/core/src/services` | Jobs, steps (`trails`), gate, permission rules, pause, chats, files in chats, costs, memories, learning from chats, skills, agent scopes, settings, sign-ins to services, events, adding plugins | Main assistant, first chat, tips, starter skills, profile, schedules, Telegram and other channels, document libraries, tool packs, default gateway, changes the assistant asks for, web sessions, app updates |
-| `plugins/runtime` | LangGraph, Strands | |
-| `plugins/models` | Claude, OpenAI, Gemini, Ollama | |
+| `plugins/framework`, called `plugins/runtime` before step 1 | LangGraph, Strands | |
+| `plugins/models` | Claude, OpenAI, Gemini, Ollama, AWS Bedrock | |
 | `plugins/memory`, `safety`, `agents`, `gateways` | All | |
 | `plugins/accounts`, `automation`, `channels`, `tools` | | All |
 | `apps` | | Web app, server and `netrobot` command |
@@ -144,6 +144,6 @@ Step 1 can be stopped after any item, and leaves `netrobot` better either way. B
 Each has a suggestion, which is used until Yaseen decides.
 
 1. **Does `netro-runtime` become public, under MIT like `netrobot`?** Suggested: yes, just before step 2. The code that moves is already public under MIT, so this gives nothing new away. MIT also allows use in a private product, which Netro Code is. Until then the repo stays private.
-2. **When does step 2 start?** Suggested: once step 1 is merged and Yaseen agrees, and before the first public release of `netrobot`.
+2. **When does step 2 start?** Suggested: once Yaseen agrees, and before the first public release of `netrobot`.
 3. **What are the packages called on npm?** Suggested: `@netro-runtime/core` and so on. On 29 December 2026 that name was not in use on npm, but `@netro` seems to be taken by someone else. Yaseen has to make the npm account.
 4. **Does the user choose the framework for each agent, or one for all?** Suggested: one for all, as now.
