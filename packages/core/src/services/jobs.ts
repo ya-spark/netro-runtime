@@ -30,6 +30,8 @@ export interface JobsOptions {
   /** Told that a person let a job go on, so that it may spend as much again. */
   goOn: (workspaceId: Id, jobId: Id) => Promise<void>;
   framework: () => Promise<Framework>;
+  /** Ends what a job is doing on the computer, such as a command. */
+  halt: (jobId: Id) => void;
 }
 
 export interface Request {
@@ -164,7 +166,7 @@ export class Jobs {
       .set({ messageId: message.id })
       .where((is) => is.and({ workspaceId, id: jobId }))
       .execute();
-    await (await this.options.framework()).redirect(own, jobId, message.id);
+    await this.interrupt(jobId, (framework) => framework.redirect(own, jobId, message.id));
     this.options.trails.turned(jobId);
     this.options.trails.follow(own, job);
   }
@@ -206,7 +208,7 @@ export class Jobs {
 
   async pause(scope: Scope, jobId: Id): Promise<void> {
     const { own } = await this.find(scope, jobId);
-    await (await this.options.framework()).pause(own, jobId);
+    await this.interrupt(jobId, (framework) => framework.pause(own, jobId));
   }
 
   async resume(scope: Scope, jobId: Id): Promise<void> {
@@ -219,7 +221,7 @@ export class Jobs {
 
   async stop(scope: Scope, jobId: Id): Promise<void> {
     const { workspaceId, own } = await this.find(scope, jobId);
-    await (await this.options.framework()).stop(own, jobId);
+    await this.interrupt(jobId, (framework) => framework.stop(own, jobId));
     await this.mark(workspaceId, jobId, 'ended');
   }
 
@@ -230,13 +232,27 @@ export class Jobs {
         const status = await framework.status(own, row.id);
         if (held && (status === 'running' || status === 'queued')) {
           await this.mark(workspaceId, row.id, 'paused');
-          await framework.pause(own, row.id);
+          await this.interrupt(row.id, () => framework.pause(own, row.id));
         } else if (!held) {
           await this.mark(workspaceId, row.id, 'open');
           await framework.resume(own, row.id);
           this.options.trails.follow(own, job(row));
         }
       });
+    }
+  }
+
+  /**
+   * The framework stops at once, but waits for an action that has begun. So the job is told first,
+   * and what it runs is ended just after. The other way round, it would go on with the next step.
+   */
+  private async interrupt(jobId: Id, stop: (framework: Framework) => Promise<void>): Promise<void> {
+    const stopped = stop(await this.options.framework());
+    const end = setTimeout(() => this.options.halt(jobId), 100);
+    try {
+      await stopped;
+    } finally {
+      clearTimeout(end);
     }
   }
 

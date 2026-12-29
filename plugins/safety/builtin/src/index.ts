@@ -7,6 +7,7 @@ import {
   definePlugin,
   healthy,
   type Json,
+  namedTargets,
   type Permission,
   PluginFailure,
   type Safety,
@@ -23,6 +24,12 @@ function matches(rule: Permission, action: Asked, agentId: string | undefined): 
   if (rule.until !== undefined && Date.parse(rule.until) <= Date.now()) return false;
   const { action: wanted } = rule;
   if (typeof wanted === 'string' ? wanted !== action.name : wanted.effect !== action.effect) {
+    return false;
+  }
+  if (
+    rule.answer === 'allow' &&
+    namedTargets.some((name) => action.targets[name] && !rule.only[name])
+  ) {
     return false;
   }
   const limits = Object.entries(rule.only);
@@ -98,6 +105,7 @@ function safety(core: Core): Safety {
     if (alwaysAsk.includes(effect)) return [];
     const narrow = { agentId, action: name, only: targets };
     const wide = { agentId, action: name, only: {} };
+    if (namedTargets.some((target) => targets[target])) return [narrow];
     return Object.keys(targets).length > 0 ? [narrow, wide] : [wide];
   }
 

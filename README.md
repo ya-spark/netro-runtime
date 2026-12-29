@@ -4,6 +4,7 @@ The part that runs agents, shared by every Netro product: Netro Assistant, Netro
 
 - [Vision](docs/VISION.md): what the runtime is and what it is not
 - [Plan](docs/PLAN.md): how it was separated from `netrobot`, and how the products use it
+- [Files and commands](docs/FOLDERS.md): what an agent can do in your folders, and what it cannot
 - [Queue](QUEUE.md): the work, in order
 
 ## Use it in a product

@@ -36,6 +36,7 @@ export type { CoreChats } from './services/chats.js';
 export type { Connections } from './services/connections.js';
 export type { Costs } from './services/costs.js';
 export type { EventHub } from './services/events.js';
+export type { Folders } from './services/folders.js';
 export type { Gate } from './services/gate.js';
 export type { Library } from './services/library.js';
 export type { Memories } from './services/memories.js';

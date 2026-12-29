@@ -81,6 +81,26 @@ export function safetyKit(kit: Kit<'safety'>) {
       [send(['sam'], 'erase'), 'ask'],
     ],
   );
+  const run = (command: string): Action => ({
+    name: 'email.run',
+    effect: 'run',
+    summary: `Run "${command}"`,
+    details: { command },
+    targets: { folder: ['/work'], command: [command] },
+  });
+  decides(
+    'allows only the exact command that a rule names',
+    [
+      ['allow', { action: { effect: 'run' } }],
+      ['allow', { action: 'email.run', only: { folder: ['/work'] } }],
+      ['allow', { action: 'email.run', only: { folder: ['/work'], command: ['npm test'] } }],
+    ],
+    [
+      [run('npm test'), 'allow'],
+      [run('npm test && npm publish'), 'ask'],
+      [run('npm  test'), 'ask'],
+    ],
+  );
   decides(
     'still lets a rule deny a payment',
     [['deny', { action: { effect: 'spend' } }]],
@@ -136,6 +156,14 @@ export function safetyKit(kit: Kit<'safety'>) {
     await plugin.decide(agent, send(['shop'], 'spend'));
     const [approval] = await plugin.waiting(core.scope({ userId: 'owner' }));
     same(approval?.suggested, [], 'Suggestions');
+  });
+  kit.with('suggests a rule for a command only with that command', async ({ core, plugin }) => {
+    await plugin.decide(core.scope({ agentId: 'agent-1', jobId: 'job-1' }), run('npm test'));
+    const [approval] = await plugin.waiting(core.scope({ userId: 'owner' }));
+    assert(
+      approval!.suggested.every(({ only }) => only['command']?.[0] === 'npm test'),
+      'Every suggestion should name the command',
+    );
   });
   kit.with('keeps workspaces apart', async ({ core, plugin }) => {
     await save(plugin, core.scope({ userId: 'owner' }), 'allow');

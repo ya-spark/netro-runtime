@@ -39,6 +39,25 @@ export interface Costs {
   prices: { [key: string]: Price };
 }
 
+/** A folder on this computer that a person lets one agent use. */
+export interface AgentFolder {
+  id: Id;
+  agentId: Id;
+  path: string;
+  /** With "ask", the person is asked before each change to a file. */
+  access: 'read' | 'ask' | 'change';
+  /**
+   * Whether the agent may ask to run commands here. A command runs as the person themselves, so it
+   * can reach more than this folder. Each one needs a yes, or a rule for exactly that command.
+   */
+  commands: boolean;
+  /**
+   * Whether the agent reads what is here word for word. Without it, a reader without tools reports
+   * what the files say, because someone else may have put instructions in them.
+   */
+  trusted: boolean;
+}
+
 /** One thing an agent did on the way to its answer. */
 export type TrailStep =
   | { type: 'thinking'; text: string }

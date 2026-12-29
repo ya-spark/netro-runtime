@@ -73,6 +73,21 @@ const tools = (names: string[]): ToolInfo[] => [
 ];
 
 /**
+ * The job a scope is for, if its chat is one the person reads here. On a channel, and in work
+ * passed on by another agent, nobody would see what it does.
+ */
+export async function jobFor({ db, scopes }: { db: Database; scopes: Scopes }, scope: Scope) {
+  const { workspaceId, jobId } = scopes.check(scope);
+  if (jobId === undefined) return undefined;
+  const job = await db
+    .selectFrom('jobs')
+    .select(['id', 'agentId', 'chatId', 'fromType'])
+    .where((is) => is.and({ workspaceId, id: jobId }))
+    .executeTakeFirst();
+  return job && (job.fromType === 'person' || job.fromType === 'schedule') ? job : undefined;
+}
+
+/**
  * The files that agents write in a chat. The core offers the tools itself, so they work with every
  * framework, and an agent only ever reaches the files of the chat it is working in.
  */
@@ -85,7 +100,7 @@ export class ChatFiles {
       ...gateways,
       toolsFor: async (scope) => {
         const others = await gateways.toolsFor(scope);
-        const job = await this.job(scope);
+        const job = await jobFor(this.options, scope);
         if (!job) return others;
         const files = await this.newest(scope.workspaceId, job.chatId);
         return [
@@ -95,7 +110,7 @@ export class ChatFiles {
       },
       call: async (scope, call) => {
         if (call.tool !== write && call.tool !== read) return gateways.call(scope, call);
-        const job = await this.job(scope);
+        const job = await jobFor(this.options, scope);
         return job ? this.call(scope, job, call) : gateways.call(scope, call);
       },
     };
@@ -159,21 +174,6 @@ export class ChatFiles {
   private async newest(workspaceId: Id, chatId: Id): Promise<ChatFile[]> {
     const all = await this.written(workspaceId, chatId);
     return [...new Map(all.map((file) => [file.name.toLowerCase(), file])).values()];
-  }
-
-  /**
-   * The job a scope is for, if its chat is one the person reads here. On a channel, and in work
-   * passed on by another agent, nobody would see the file.
-   */
-  private async job(scope: Scope) {
-    const { workspaceId, jobId } = this.options.scopes.check(scope);
-    if (jobId === undefined) return undefined;
-    const job = await this.options.db
-      .selectFrom('jobs')
-      .select(['id', 'agentId', 'chatId', 'fromType'])
-      .where((is) => is.and({ workspaceId, id: jobId }))
-      .executeTakeFirst();
-    return job && (job.fromType === 'person' || job.fromType === 'schedule') ? job : undefined;
   }
 
   private async call(

@@ -16,6 +16,7 @@ It is one part of Netro. The [vision for all of Netro](https://github.com/ya-spa
 - Works with the agent framework you choose. LangGraph comes first, Strands is there too, and Netroflow may come later.
 - Works with any AI model: Claude, OpenAI, Gemini, or one on your own computer. It counts the cost and stops at your limit.
 - Asks before any action that needs your yes, and records what was done.
+- Lets an agent work with files and commands, only in the folders you choose.
 - Keeps chats, memory, skills, files and encrypted keys on your computer.
 - Loads plugins, and goes back to the last one that worked if a new one fails.
 
