@@ -35,6 +35,7 @@ import { BackupService } from './services/backups.js';
 import { ChatFiles } from './services/chat-files.js';
 import { CoreChats, PluginChats } from './services/chats.js';
 import { Connections } from './services/connections.js';
+import { Questions } from './services/questions.js';
 import { Costs } from './services/costs.js';
 import { moveData } from './services/data-steps.js';
 import { EventHub } from './services/events.js';
@@ -101,6 +102,11 @@ export interface Product {
    * waits for a person.
    */
   oneAtATime?: boolean;
+  /**
+   * Whether it shows what `questions.waiting` has, which is what a service asks in the middle of a
+   * call. Without it, the answer is no.
+   */
+  showsQuestions?: boolean;
   /** Tells the person something that no job is about, such as that a backup failed. */
   tell?(text: string, key: string): Promise<void>;
   /** Checks the owner's password. Without it, what needs one cannot be done. */
@@ -125,6 +131,8 @@ export class NetroRuntime {
   readonly gate: Gate;
   readonly costs: Costs;
   readonly connections: Connections;
+  /** What services ask during a call. */
+  readonly questions: Questions;
   readonly rules: Rules;
   /** Adds and removes plugins. */
   readonly library: Library;
@@ -272,7 +280,11 @@ export class NetroRuntime {
       packages: options.packages,
       plugins: () => this.plugins,
     });
+    this.questions = new Questions({ db, scopes, shown: product.showsQuestions === true });
     this.plugins = new Plugins({
+      ...(this.questions.shown && {
+        ask: (scope, question, signal) => this.questions.ask(scope, question, signal),
+      }),
       signIn: (pluginId, signInId, renew) => this.connections.keys(pluginId, signInId, renew),
       services: (manifest, dataSet) => this.services(manifest, dataSet),
       guard: (user, used, calls, signInId) => this.guard(user, used, calls, signInId),
@@ -350,6 +362,7 @@ export class NetroRuntime {
   async stop(): Promise<void> {
     clearInterval(this.tidying);
     clearInterval(this.clock);
+    this.questions.stop();
     await this.replacer.stop();
     await this.learner.stop();
     this.trails.stop();

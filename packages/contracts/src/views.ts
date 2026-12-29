@@ -215,3 +215,23 @@ export interface Backups extends BackupSettings {
   found: string[];
   last?: { at: string; problem?: string };
 }
+
+/** What was filled in, by the name of the field. */
+export type AskedValues = Record<string, string | number | boolean | string[]>;
+
+/** A question from a service in the middle of a call. The words are the service's, not ours. */
+export interface Asked {
+  id: Id;
+  service: string;
+  /** The call it is about. */
+  tool: string;
+  input: Json;
+  message: string;
+  /** JSON Schema of an object with what to fill in. With no properties, it is a yes or no. */
+  fields: Json;
+  agentId?: Id;
+  /** The chat it came up in. */
+  chatId?: Id;
+  /** After this, the answer is no. */
+  until: string;
+}
