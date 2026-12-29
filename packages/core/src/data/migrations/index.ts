@@ -10,6 +10,7 @@ import * as trails from './0013-trails.js';
 import * as framework from './0014-framework.js';
 import * as folders from './0015-folders.js';
 import * as tasks from './0016-tasks.js';
+import * as origins from './0018-origins.js';
 
 /**
  * Every change to the runtime's own tables, oldest first. A product has a list of its own. One that has been released never changes again.
@@ -30,4 +31,5 @@ export const migrations: Record<string, Required<Migration>> = {
   '0014-framework': framework,
   '0015-folders': folders,
   '0016-tasks': tasks,
+  '0018-origins': origins,
 };

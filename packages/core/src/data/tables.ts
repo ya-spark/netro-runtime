@@ -125,6 +125,8 @@ export interface Tables {
   };
   /** Where a job is on the list of its agent, and how it ended. */
   tasks: { workspaceId: Id; jobId: Id; place: number; outcome: Task['outcome'] | null };
+  /** Which tools were used in a chat. Kept after the chat, for what was remembered from it. */
+  origins: { workspaceId: Id; chatId: Id; pluginId: string };
   /** Every action that went to the permission gate, so that none is done twice. */
   calls: {
     workspaceId: Id;

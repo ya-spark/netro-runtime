@@ -43,6 +43,7 @@ import { Folders } from './services/folders.js';
 import { Gate } from './services/gate.js';
 import { Jobs } from './services/jobs.js';
 import { Learner } from './services/learner.js';
+import { Origins } from './services/origins.js';
 import { Library } from './services/library.js';
 import { Memories } from './services/memories.js';
 import { Pause } from './services/pause.js';
@@ -110,6 +111,7 @@ export class NetroRuntime {
   readonly backups: BackupService;
   readonly skills: Skills;
   readonly learner: Learner;
+  readonly origins: Origins;
   /** Which memories there are, and who uses them. */
   readonly memories: Memories;
   readonly chats: CoreChats;
@@ -194,6 +196,15 @@ export class NetroRuntime {
       tell: async (text, key) => product.tell?.(text, key),
     });
     this.skills = new Skills({ scopes, plugins: () => this.plugins });
+    this.origins = new Origins({
+      db,
+      scopes,
+      activity,
+      chats: this.chats,
+      jobs: () => this.jobs,
+      learner: () => this.learner,
+      plugins: () => this.plugins,
+    });
     this.learner = new Learner({
       memories: this.memories,
       db,
@@ -475,7 +486,10 @@ export class NetroRuntime {
               ...this.connections.targets(used.id, call.tool, call.input),
             },
           };
-          return act(scope, call.id, action, (input) => tools.call(scope, { ...call, input }));
+          return act(scope, call.id, action, async (input) => {
+            await this.origins.mark(scope, used.id);
+            return tools.call(scope, { ...call, input });
+          });
         },
       };
       return guarded as Interfaces[T];
