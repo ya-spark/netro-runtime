@@ -4,9 +4,12 @@ import type { Base, Movable } from './plugin.js';
 export interface MemoryItem {
   id: Id;
   text: string;
-  /** "user" is the shared memory, "agent" an agent's own, and "named" one the person added. */
+  /**
+   * "user" is the shared memory, "agent" an agent's own, "named" one the person added, and
+   * "project" that of a project.
+   */
   layer: 'user' | 'agent' | 'named' | 'team' | 'project';
-  /** Which agent or added memory it is, for those. */
+  /** Which agent, added memory or project it is, for those. */
   ownerId: Id;
   /** What it is about, in a word or two, such as "Work". Without one, it is not sorted yet. */
   group?: string;
@@ -30,8 +33,8 @@ export const ownMemory = 'own';
 export interface MemoryPlace {
   id: Id;
   name: string;
-  kind: 'shared' | 'agent' | 'named';
-  /** The agents that use it. */
+  kind: 'shared' | 'agent' | 'named' | 'project';
+  /** The agents that use it. For a project, any agent does while it works there. */
   agentIds: Id[];
 }
 
@@ -54,6 +57,7 @@ export const usualMemory = (places: MemoryPlace[]): MemoryPlace =>
 export function placesLine(places: MemoryPlace[], agentId: Id): string {
   const what = ({ id, kind }: MemoryPlace) => {
     if (kind === 'shared') return 'facts about the user, for every agent';
+    if (kind === 'project') return 'what is only about the project of this chat, for every agent';
     if (id === agentId) return 'how this one agent should do its work';
     return kind === 'agent'
       ? 'only what another agent of that name works on'

@@ -7,7 +7,7 @@ import { ActivityLog } from '../data/activity.js';
 import { type Database, openDatabase } from '../data/database.js';
 import { Redactor } from '../data/redact.js';
 import { EventHub } from './events.js';
-import { Gate } from './gate.js';
+import { Gate, type GateOptions } from './gate.js';
 import { Pause } from './pause.js';
 import { Scopes } from './scopes.js';
 
@@ -41,7 +41,10 @@ const safety = {
 const words = 'Agent inbox may not send mail to sam@example.com';
 
 /** A new one on the same database, as after a restart. */
-function newGate(find: () => Promise<Safety> = async () => safety as unknown as Safety) {
+function newGate(
+  find: () => Promise<Safety> = async () => safety as unknown as Safety,
+  forbid?: GateOptions['forbid'],
+) {
   const events = new EventHub(scopes, () => {});
   const options = {
     db,
@@ -53,6 +56,7 @@ function newGate(find: () => Promise<Safety> = async () => safety as unknown as 
     safety: find,
     describe: async () => words,
     limit: 100,
+    ...(forbid && { forbid }),
   };
   return new Gate(options);
 }
@@ -287,4 +291,58 @@ test('forgets old finished calls, and none that wait', async () => {
   await asked();
   await gate.forget(new Date(Date.now() + 1000).toISOString());
   expect(await db.selectFrom('calls').select('state').execute()).toEqual([{ state: 'waiting' }]);
+});
+
+const plugin = async () => safety as unknown as Safety;
+const readOnly = 'Plan mode only reads.';
+
+test("a limit of the product refuses what a rule allows, and doesn't ask", async () => {
+  const forbid = vi.fn<NonNullable<GateOptions['forbid']>>(async (_scope, { effect }) =>
+    effect === 'read' ? undefined : readOnly,
+  );
+  gate = newGate(plugin, forbid);
+  await expect(act()).rejects.toMatchObject({ code: 'not_allowed', message: readOnly });
+  expect(safety.decide).not.toHaveBeenCalled();
+  expect(run).not.toHaveBeenCalled();
+  expect(await history()).toEqual([['refused', { limit: readOnly }]]);
+  expect(await act({ ...send, effect: 'read' }, 'call-2')).toBe('sent');
+});
+
+test('a limit also counts for what was approved before, or is being decided', async () => {
+  let limited = false;
+  gate = newGate(plugin, async () => (limited ? readOnly : undefined));
+  await asked();
+  await gate.answer(person, 'approval-1', 'allow');
+  limited = true;
+  await expect(act()).rejects.toThrow(readOnly);
+
+  limited = false;
+  safety.decide.mockImplementation(async () => {
+    limited = true;
+    return { answer: 'allow' };
+  });
+  await expect(act(send, 'call-2')).rejects.toThrow(readOnly);
+  expect(run).not.toHaveBeenCalled();
+  // Once it is lifted, the yes from before still counts.
+  limited = false;
+  expect(await act()).toBe('sent');
+});
+
+test('what a person changed is held to the limit too', async () => {
+  gate = newGate(plugin, async (_scope, { details }) =>
+    JSON.stringify(details).includes('secret') ? 'Not that.' : undefined,
+  );
+  await asked();
+  await gate.answer(person, 'approval-1', 'allow', undefined, { text: 'secret' });
+  await expect(act()).rejects.toThrow('Not that.');
+  expect(run).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['broken', () => Promise.reject(new Error('no'))],
+  ['slow', () => new Promise<undefined>(() => {})],
+])('with a limit that is %s, nothing goes ahead', async (_how, forbid) => {
+  gate = newGate(plugin, forbid);
+  await expect(act()).rejects.toMatchObject({ code: 'not_allowed' });
+  expect(run).not.toHaveBeenCalled();
 });

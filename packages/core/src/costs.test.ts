@@ -148,3 +148,21 @@ test('one task stops to ask at its own limit, and may spend as much again when t
   await spend();
   await spend();
 });
+
+test('what a provider had kept is counted at its own price', async () => {
+  const price = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+  const used = { inputTokens: 1_000_000, cacheReadTokens: 800_000, cacheWriteTokens: 100_000 };
+  const metered = runtime.costs.meter('some-models', {
+    health: async () => ({ ok: true }),
+    features: async () => [],
+    list: async () => [
+      { id: 'm', name: 'M', local: false, tools: true, contextTokens: 1_000_000, price },
+    ],
+    async *run() {
+      yield { type: 'end', reason: 'done', outputTokens: 10_000, ...used };
+    },
+  });
+  await Array.fromAsync(metered.run(person(), { model: 'm', messages: [], tools: [] }));
+  // 0.4 for what is new, 0.16 and 0.5 for what was kept, and 0.2 for the answer.
+  expect((await runtime.costs.summary(person())).total).toBeCloseTo(1.26);
+});

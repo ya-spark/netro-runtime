@@ -6,6 +6,10 @@ import type { Base } from './plugin.js';
 export interface Price {
   input: number;
   output: number;
+  /** For what the provider had kept from an earlier request. The same as `input`, if missing. */
+  cacheRead?: number;
+  /** For what it keeps for the next one. The same as `input`, if missing. */
+  cacheWrite?: number;
 }
 
 export interface ModelInfo {
@@ -33,6 +37,8 @@ export interface ModelToolCall {
 export interface ModelMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   text: string;
+  /** In a system message, how many characters at its start are the same in every job. */
+  steady?: number;
   files?: Id[];
   /** What an assistant message asked for. */
   toolCalls?: ModelToolCall[];
@@ -48,7 +54,12 @@ export type ModelPart =
   | {
       type: 'end';
       reason: 'done' | 'tool' | 'length' | 'refused';
+      /** All that was read, with what is counted in the two below. */
       inputTokens: number;
+      /** What the provider had kept from an earlier request. */
+      cacheReadTokens?: number;
+      /** What it keeps for the next one. */
+      cacheWriteTokens?: number;
       outputTokens: number;
     };
 

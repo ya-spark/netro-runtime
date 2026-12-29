@@ -1,0 +1,38 @@
+# What a product sets
+
+A product gives the runtime a `product` object when it opens it. All of it is optional, and none of it can make a permission looser.
+
+## Limits
+
+`forbid` says why an action may not be done now, or nothing if it may. This is a mode that only reads:
+
+```ts
+const product: Product = {
+  forbid: async ({ action, projectId }) =>
+    modeOf(projectId) === 'plan' && action.effect !== 'read'
+      ? 'Plan mode only reads. Give the user the plan.'
+      : undefined,
+};
+```
+
+- **No permission rule gets past it**, and neither does a yes that was given before. It is asked first, so the person is not asked about something that is forbidden anyway.
+- **A change counts from the next action.** It is asked again just before each action is done. A command that is already running goes on; end it with `runtime.folders.stop(jobId)`.
+- **If it fails or is slow, the action is refused.**
+- **The agent gets the reason**, so write it for the agent too. The history shows it to the person.
+- It gets the chat and the project of the job. Keep the mode in the product, where nothing that an agent reads can change it.
+
+It covers every action that goes through the permission gate: tools, files, commands and messages. Saving a memory and writing a file into the chat do not go through it, as they change nothing outside the product.
+
+## Projects
+
+A project keeps the chats of one piece of work together, with a memory of their own.
+
+```ts
+const projectId = await runtime.projects.add(person, 'My app');
+await runtime.jobs.send(person, { agentId, projectId, text: 'Look at the tests' });
+```
+
+- **A job is in the project of its chat**, and a chat stays in the project it began in. An agent cannot change that.
+- **What is remembered about a project** is seen only by jobs in it, whichever agent does them. Facts about the person still go to the shared memory.
+- **Deleting a project** deletes its memory. Its chats stay.
+- `runtime.projects.chats` lists its chats, and `runtime.memories.list` has its memory with the kind `project`.

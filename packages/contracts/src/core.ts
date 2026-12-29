@@ -102,6 +102,12 @@ export interface Chat {
   updatedAt: Time;
 }
 
+/** Chats that belong together, with a memory of their own. */
+export interface Project {
+  id: Id;
+  name: string;
+}
+
 export interface Message {
   id: Id;
   chatId: Id;
@@ -208,7 +214,9 @@ export interface Activity {
   summary: string;
   result: 'done' | 'failed' | 'refused';
   /** What allowed or refused it. `ruleText` is the wording at the time. */
-  decidedBy: { ruleId: Id; ruleText: string } | { userId: Id } | 'default' | 'no answer';
+  /** With `limit`, the product did not allow it, whatever the rules say, for the reason given. */
+  decidedBy:
+    { ruleId: Id; ruleText: string } | { userId: Id } | { limit: string } | 'default' | 'no answer';
 }
 
 export interface ActivityFilter {

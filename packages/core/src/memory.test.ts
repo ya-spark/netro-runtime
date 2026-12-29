@@ -13,8 +13,11 @@ import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 
 let folder: DataFolder;
 let runtime: NetroRuntime;
+/** What the product was asked about limits. */
+let asked: { chatId?: string; projectId?: string }[];
 
 beforeEach(async () => {
+  asked = [];
   folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
   const packages = async (path: string) => {
     const root = fileURLToPath(new URL(path, import.meta.url));
@@ -24,6 +27,12 @@ beforeEach(async () => {
   const ours = ['framework', 'memory'];
   runtime = await startRuntime({
     folder,
+    product: {
+      forbid: async (about) => {
+        asked.push(about);
+        return undefined;
+      },
+    },
     packages: [
       ...(await packages('../test-plugins/good/')).filter((i) => !ours.includes(i.manifest.type)),
       ...(await packages('../../../plugins/')).filter((i) => ours.includes(i.manifest.type)),
@@ -40,7 +49,7 @@ const remembered = async () =>
   (await (await runtime.plugins.use('memory')).list(person(), {})).items;
 
 /** The test model says the message back, so the message is also what it "finds" to keep. */
-async function say(text: string) {
+async function say(text: string, projectId?: string) {
   const agents = await runtime.plugins.use('agents');
   const [existing] = await agents.list(person());
   const agent =
@@ -58,7 +67,11 @@ async function say(text: string) {
       model: { pluginId: 'example-models', model: 'echo' },
     });
   }
-  const job = await runtime.jobs.send(person(), { agentId: agent.id, text });
+  const job = await runtime.jobs.send(person(), {
+    agentId: agent.id,
+    text,
+    ...(projectId !== undefined && { projectId }),
+  });
   await vi.waitFor(
     async () => expect(await runtime.jobs.status(person(), job.id)).toBe('done'),
     10_000,
@@ -97,4 +110,59 @@ test('nothing is saved once learning is turned off', async () => {
   await say('[{"text": "Likes green tea", "about": "user"}]');
   await runtime.learner.stop();
   expect(await remembered()).toEqual([]);
+});
+
+test('what is remembered in one project does not appear in another', async () => {
+  const [app, other] = [
+    await runtime.projects.add(person(), 'App'),
+    await runtime.projects.add(person(), 'Other'),
+  ];
+  const job = await say('[{"text": "Uses tabs", "memory": "Project App"}]', app);
+  await vi.waitFor(async () => expect(await remembered()).toHaveLength(1), 10_000);
+  expect(await remembered()).toMatchObject([{ layer: 'project', ownerId: app }]);
+  expect(await runtime.projects.chats(person(), app)).toMatchObject([{ id: job.chatId }]);
+
+  const elsewhere = await say('Good morning to you', other);
+  const outside = await say('Good morning again');
+  const memory = runtime.memories.guard(await runtime.plugins.use('memory'));
+  const of = ({ id, agentId }: { id: string; agentId: string }) =>
+    runtime.scopes.make({ workspaceId: 'home', agentId, jobId: id });
+  const seen = async (one: { id: string; agentId: string }) => [
+    (await memory.recall(of(one), 'tabs', 5)).length,
+    (await memory.list(of(one), {})).items.length,
+  ];
+  expect(await seen(job)).toEqual([1, 1]);
+  expect(await seen(elsewhere)).toEqual([0, 0]);
+  expect(await seen(outside)).toEqual([0, 0]);
+  // Not by its id either, and nothing can be put there from another project.
+  const [item] = await remembered();
+  await expect(memory.delete(of(elsewhere), item!.id)).rejects.toThrow('does not exist');
+  const { id: _, savedAt: __, ...same } = item!;
+  await expect(memory.save(of(elsewhere), same)).rejects.toThrow('not attached');
+
+  // The product is told where an action is, so that a limit can be for one project.
+  const action = {
+    name: 'x.y',
+    effect: 'read',
+    summary: 'Look',
+    details: {},
+    targets: {},
+  } as const;
+  await runtime.gate.act('x', of(job), 'call', action, async () => null).catch(() => undefined);
+  expect(asked[0]).toMatchObject({ chatId: job.chatId, projectId: app });
+});
+
+test('a project goes with its memory, and its chats stay', async () => {
+  const app = await runtime.projects.add(person(), 'App');
+  const job = await say('[{"text": "Uses tabs", "memory": "Project App"}]', app);
+  await vi.waitFor(async () => expect(await remembered()).toHaveLength(1), 10_000);
+  const own = runtime.scopes.make({ workspaceId: 'home', agentId: job.agentId, jobId: job.id });
+  await expect(runtime.projects.delete(own, app)).rejects.toThrow('Only you');
+
+  await runtime.projects.delete(person(), app);
+  expect(await remembered()).toEqual([]);
+  expect(await runtime.projects.list(person())).toEqual([]);
+  expect(await runtime.projects.around(own)).toEqual({ chatId: job.chatId });
+  expect(await runtime.chats.get(person(), job.chatId)).toBeDefined();
+  await expect(say('Hello once more', app)).rejects.toThrow('That project does not exist.');
 });
