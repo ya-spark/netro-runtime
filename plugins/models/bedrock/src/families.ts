@@ -1,4 +1,4 @@
-import type { Price } from '@netrobot/plugin-sdk';
+import type { Price } from '@netro-runtime/plugin-sdk';
 
 /** A group of models on Bedrock that work alike. To offer more of them, add one to the list. */
 export interface Family {

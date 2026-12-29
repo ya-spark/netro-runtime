@@ -10,7 +10,7 @@ import {
   type Safety,
   type Scope,
   type Waiting,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { PluginPackage } from '../packages.js';
 import type { Plugins } from '../plugins.js';
 import type { Gate } from './gate.js';

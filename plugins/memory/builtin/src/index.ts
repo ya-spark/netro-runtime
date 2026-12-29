@@ -9,7 +9,7 @@ import {
   memoryOf,
   PluginFailure,
   type Scope,
-} from '@netrobot/plugin-sdk';
+} from '@netro-runtime/plugin-sdk';
 
 const collection = 'memories';
 /** Words that say nothing about what a memory is for. */

@@ -1,4 +1,4 @@
-import type { ModelMessage } from '@netrobot/contracts';
+import type { ModelMessage } from '@netro-runtime/contracts';
 import { denied, type Run, toolsOf } from './tools.js';
 
 /** How every agent works: it goes on by itself until the task is finished or it needs the user. */

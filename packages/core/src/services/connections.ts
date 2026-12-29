@@ -12,7 +12,7 @@ import {
   toFailure,
   type ToolEffect,
   type Tools,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { Database } from '../data/database.js';
 import type { Secrets } from '../data/secrets.js';
 import { type PluginPackage, readPackage } from '../packages.js';

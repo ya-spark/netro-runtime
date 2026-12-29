@@ -6,8 +6,8 @@ import {
   Plugins,
   type PluginsOptions,
   readPackages,
-} from '@netrobot/core/runtime';
-import { fakeCore } from '@netrobot/plugin-sdk/testing';
+} from '@netro-runtime/core';
+import { fakeCore } from '@netro-runtime/plugin-sdk/testing';
 import { afterEach, expect, test, vi } from 'vitest';
 
 const version = '0.5.0';

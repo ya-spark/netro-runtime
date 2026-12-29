@@ -1,5 +1,5 @@
-import { definePlugin, type ModelInfo, type Scope } from '@netrobot/plugin-sdk';
-import { aiSdkModels, getJson } from '@netrobot/plugin-sdk/ai-sdk';
+import { definePlugin, type ModelInfo, type Scope } from '@netro-runtime/plugin-sdk';
+import { aiSdkModels, getJson } from '@netro-runtime/plugin-sdk/ai-sdk';
 import { createOllama } from 'ollama-ai-provider-v2';
 
 interface Shown {

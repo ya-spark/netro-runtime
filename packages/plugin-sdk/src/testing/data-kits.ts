@@ -1,4 +1,4 @@
-import type { Agent, Gateway, MemoryItem, Rule, Scope } from '@netrobot/contracts';
+import type { Agent, Gateway, MemoryItem, Rule, Scope } from '@netro-runtime/contracts';
 import { all, assert, fails, type Kit, same, stream } from './kit.js';
 
 type MovableType = 'agents' | 'memory' | 'gateways' | 'automation' | 'safety';

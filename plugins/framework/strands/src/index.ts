@@ -1,4 +1,4 @@
-import { type Engine, notDone, runtimePlugin } from '@netrobot/plugin-sdk/agent';
+import { type Engine, notDone, runtimePlugin } from '@netro-runtime/plugin-sdk/agent';
 import { advance } from './agent.js';
 import { load, save, settled } from './state.js';
 

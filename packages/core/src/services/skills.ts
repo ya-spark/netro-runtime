@@ -5,8 +5,8 @@ import {
   type Scope,
   type Skill,
   type SkillPreview,
-} from '@netrobot/contracts';
-import { fetchPublic, type Fetched } from '@netrobot/plugin-sdk/web';
+} from '@netro-runtime/contracts';
+import { fetchPublic, type Fetched } from '@netro-runtime/plugin-sdk/web';
 import { unzipSync } from 'fflate';
 import { parse } from 'yaml';
 import type { Plugins } from '../plugins.js';

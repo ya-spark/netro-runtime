@@ -1,7 +1,7 @@
 /** Everything a plugin author needs. A plugin imports this package, and never another plugin. */
-import type { Plugin, PluginType } from '@netrobot/contracts';
+import type { Plugin, PluginType } from '@netro-runtime/contracts';
 
-export * from '@netrobot/contracts';
+export * from '@netro-runtime/contracts';
 
 /** Gives a plugin its types. Export the result as the default of the entry file. */
 export function definePlugin<T extends PluginType>(_type: T, plugin: Plugin<T>): Plugin<T> {

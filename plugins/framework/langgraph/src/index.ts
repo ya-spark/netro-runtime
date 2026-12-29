@@ -1,5 +1,5 @@
 import { Command } from '@langchain/langgraph';
-import type { ModelMessage } from '@netrobot/plugin-sdk';
+import type { ModelMessage } from '@netro-runtime/plugin-sdk';
 import {
   beginning,
   type Engine,
@@ -7,7 +7,7 @@ import {
   runtimePlugin,
   type Run,
   type Wait,
-} from '@netrobot/plugin-sdk/agent';
+} from '@netro-runtime/plugin-sdk/agent';
 import { graph } from './graph.js';
 import { StoreSaver } from './saver.js';
 

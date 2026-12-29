@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { type Id, PluginFailure, type Scope } from '@netrobot/contracts';
+import { type Id, PluginFailure, type Scope } from '@netro-runtime/contracts';
 
 export interface Who {
   workspaceId: Id;

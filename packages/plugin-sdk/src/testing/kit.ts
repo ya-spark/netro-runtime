@@ -6,7 +6,7 @@ import {
   type Plugin,
   type PluginError,
   type PluginType,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import { fakeCore, type FakeCore, type FakeCoreOptions } from './fake-core.js';
 
 /** One thing a plugin must do. Hand `run` to any test runner: it throws when the plugin fails. */

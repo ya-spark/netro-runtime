@@ -1,5 +1,5 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { PluginFailure } from '@netrobot/contracts';
+import { PluginFailure } from '@netro-runtime/contracts';
 import { Kysely, sql, SqliteAdapter, SqliteDialect } from 'kysely';
 import { type Migration, Migrator, NO_MIGRATIONS } from 'kysely/migration';
 import { migrations } from './migrations/index.js';

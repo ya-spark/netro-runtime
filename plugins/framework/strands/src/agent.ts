@@ -1,4 +1,4 @@
-import { isPluginError, type Json, type ModelToolCall } from '@netrobot/plugin-sdk';
+import { isPluginError, type Json, type ModelToolCall } from '@netro-runtime/plugin-sdk';
 import {
   actions,
   type Answers,
@@ -8,7 +8,7 @@ import {
   type Outcome,
   type Run,
   unfinished,
-} from '@netrobot/plugin-sdk/agent';
+} from '@netro-runtime/plugin-sdk/agent';
 import {
   Agent,
   type BaseModelConfig,

@@ -1,4 +1,4 @@
-import { pluginChecks } from '@netrobot/plugin-sdk/testing';
+import { pluginChecks } from '@netro-runtime/plugin-sdk/testing';
 import { describe, test } from 'vitest';
 import { langgraph } from './index.js';
 

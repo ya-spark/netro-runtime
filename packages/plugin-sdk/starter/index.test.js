@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { checkManifest } from '@netrobot/plugin-sdk';
-import { pluginChecks } from '@netrobot/plugin-sdk/testing';
+import { checkManifest } from '@netro-runtime/plugin-sdk';
+import { pluginChecks } from '@netro-runtime/plugin-sdk/testing';
 import { expect, test } from 'vitest';
 import plugin from './index.js';
 

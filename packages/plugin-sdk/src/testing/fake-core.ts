@@ -14,7 +14,7 @@ import {
   type PluginType,
   type Query,
   type Scope,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 
 export interface FakeCoreOptions {
   pluginId?: string;

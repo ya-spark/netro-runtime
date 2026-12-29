@@ -1,4 +1,4 @@
-import type { Id, Json } from '@netrobot/contracts';
+import type { Id, Json } from '@netro-runtime/contracts';
 import type { Database } from './database.js';
 
 /** For choices that are not about one workspace. */

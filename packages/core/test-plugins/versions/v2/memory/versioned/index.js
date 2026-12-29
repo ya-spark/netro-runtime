@@ -1,4 +1,4 @@
-import { examples } from '@netrobot/plugin-sdk/examples';
+import { examples } from '@netro-runtime/plugin-sdk/examples';
 
 /** Changes every memory, and leaves its other fields alone. */
 const change = (edit) => async (store, scope) => {

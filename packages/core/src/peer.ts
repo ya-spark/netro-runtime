@@ -1,4 +1,4 @@
-import { PluginFailure, type PluginError, toFailure } from '@netrobot/contracts';
+import { PluginFailure, type PluginError, toFailure } from '@netro-runtime/contracts';
 
 /** One end of a connection between two processes. */
 export interface Port {

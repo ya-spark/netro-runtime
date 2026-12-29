@@ -10,7 +10,7 @@ import {
   type Scope,
   type ToolInfo,
   toFailure,
-} from '@netrobot/plugin-sdk';
+} from '@netro-runtime/plugin-sdk';
 
 const collection = 'gateways';
 

@@ -1,5 +1,5 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
-import { singleTypes } from '@netrobot/contracts';
+import { singleTypes } from '@netro-runtime/contracts';
 import { type Database, openDatabase, type Steps } from './data/database.js';
 import { type DataFolder, prepareFolder } from './data/folder.js';
 import { everywhere, getOption, setOption } from './data/options.js';

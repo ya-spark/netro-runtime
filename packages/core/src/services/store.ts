@@ -7,7 +7,7 @@ import {
   type Query,
   type Scope,
   type Store,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import { sql, type SqlBool } from 'kysely';
 import type { Database } from '../data/database.js';
 import type { Scopes } from './scopes.js';

@@ -1,4 +1,4 @@
-import type { Json } from '@netrobot/contracts';
+import type { Json } from '@netro-runtime/contracts';
 import { sql, type SqlBool } from 'kysely';
 
 /** The text to search in: every text inside the value, in small letters. */

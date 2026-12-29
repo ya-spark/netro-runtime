@@ -10,7 +10,7 @@ import {
   type PluginState,
   type PluginType,
   toFailure,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { IsolatedPlugin } from './isolated.js';
 
 export interface Limits {

@@ -5,8 +5,8 @@ import {
   PluginFailure,
   type Framework,
   type Scope,
-} from '@netrobot/plugin-sdk';
-import { fakeCore, type FakeCore, type FakeCoreOptions } from '@netrobot/plugin-sdk/testing';
+} from '@netro-runtime/plugin-sdk';
+import { fakeCore, type FakeCore, type FakeCoreOptions } from '@netro-runtime/plugin-sdk/testing';
 import { expect, test, vi } from 'vitest';
 import { langgraph } from './index.js';
 

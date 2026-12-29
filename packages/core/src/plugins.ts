@@ -8,7 +8,7 @@ import {
   type PluginState,
   type PluginType,
   singleTypes,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import { isolated } from './isolated.js';
 import { mcpTools } from './mcp-tools.js';
 import { entryUrl, type PluginPackage, startOrder } from './packages.js';

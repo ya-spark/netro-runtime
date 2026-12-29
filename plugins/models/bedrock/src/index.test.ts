@@ -1,6 +1,6 @@
 import { crc32 } from 'node:zlib';
-import { fakeCore, pluginChecks } from '@netrobot/plugin-sdk/testing';
-import type { Json, ModelMessage, ModelPart, ToolInfo } from '@netrobot/plugin-sdk';
+import { fakeCore, pluginChecks } from '@netro-runtime/plugin-sdk/testing';
+import type { Json, ModelMessage, ModelPart, ToolInfo } from '@netro-runtime/plugin-sdk';
 import { describe, expect, test } from 'vitest';
 import { bedrock } from './index.js';
 

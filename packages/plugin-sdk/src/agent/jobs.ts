@@ -8,7 +8,7 @@ import {
   type Scope,
   type Step,
   toFailure,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import { type Core, definePlugin, healthy } from '../index.js';
 import { Slots } from './slots.js';
 import type { Run, Wait } from './tools.js';

@@ -1,4 +1,4 @@
-import { examples } from '@netrobot/plugin-sdk/examples';
+import { examples } from '@netro-runtime/plugin-sdk/examples';
 
 const good = examples.memory();
 

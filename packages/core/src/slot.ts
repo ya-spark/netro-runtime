@@ -1,4 +1,4 @@
-import { calls, PluginFailure, type PluginType } from '@netrobot/contracts';
+import { calls, PluginFailure, type PluginType } from '@netro-runtime/contracts';
 import type { Supervisor } from './supervisor.js';
 
 type AnyCalls = Record<string, (...args: unknown[]) => unknown>;

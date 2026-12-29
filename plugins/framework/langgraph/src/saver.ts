@@ -7,7 +7,7 @@ import {
   type PendingWrite,
   WRITES_IDX_MAP,
 } from '@langchain/langgraph-checkpoint';
-import type { Query, Scope, Store } from '@netrobot/plugin-sdk';
+import type { Query, Scope, Store } from '@netro-runtime/plugin-sdk';
 
 type Packed = [string, string];
 interface Saved {

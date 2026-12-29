@@ -1,7 +1,7 @@
 // A tiny product on the runtime: no web app, no sign-in, no main assistant and no schedules.
 // `ask` starts a job and leaves it waiting for a yes. `allow` says yes and waits for the end.
 import { fileURLToPath } from 'node:url';
-import { NetroRuntime, productFolder, readPackages } from '@netrobot/core/runtime';
+import { NetroRuntime, productFolder, readPackages } from '@netro-runtime/core';
 
 const [, , step, data, framework] = process.argv;
 const needed = ['agents', 'models', 'memory', 'gateways', 'tools', 'safety'];

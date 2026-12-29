@@ -7,7 +7,7 @@ import {
   PluginFailure,
   type Price,
   type Scope,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { Database } from '../data/database.js';
 import { getOption, setOption } from '../data/options.js';
 import type { Tables } from '../data/tables.js';

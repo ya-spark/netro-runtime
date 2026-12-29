@@ -1,4 +1,11 @@
-import type { Action, Answer, Effect, Interfaces, Permission, Scope } from '@netrobot/contracts';
+import type {
+  Action,
+  Answer,
+  Effect,
+  Interfaces,
+  Permission,
+  Scope,
+} from '@netro-runtime/contracts';
 import { assert, type Kit, same } from './kit.js';
 import { movesRules } from './data-kits.js';
 

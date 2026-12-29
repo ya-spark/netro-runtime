@@ -1,6 +1,6 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
-import { definePlugin, type ModelInfo, PluginFailure, type Scope } from '@netrobot/plugin-sdk';
-import { aiSdkModels, getJson } from '@netrobot/plugin-sdk/ai-sdk';
+import { definePlugin, type ModelInfo, PluginFailure, type Scope } from '@netro-runtime/plugin-sdk';
+import { aiSdkModels, getJson } from '@netro-runtime/plugin-sdk/ai-sdk';
 
 // Given in full, so that a variable on the computer cannot send the key somewhere else.
 const address = 'https://api.anthropic.com/v1';

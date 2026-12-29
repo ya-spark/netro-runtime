@@ -1,4 +1,4 @@
-import type { Json, ModelInfo, ModelPart } from '@netrobot/contracts';
+import type { Json, ModelInfo, ModelPart } from '@netro-runtime/contracts';
 import { all, assert, fails, type Kit, same, stream, within } from './kit.js';
 
 export function accountsKit(kit: Kit<'accounts'>, signIn: { good: Json; bad: Json }) {

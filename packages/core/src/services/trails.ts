@@ -12,8 +12,8 @@ import type {
   Step,
   Trail,
   TrailStep,
-} from '@netrobot/contracts';
-import { toFailure } from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
+import { toFailure } from '@netro-runtime/contracts';
 import type { Database } from '../data/database.js';
 import type { Log } from '../data/log.js';
 

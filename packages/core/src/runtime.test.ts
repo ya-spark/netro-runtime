@@ -7,8 +7,8 @@ import {
   type NetroRuntime,
   type PluginPackage,
   readPackages,
-} from '@netrobot/core/runtime';
-import type { Scope } from '@netrobot/plugin-sdk';
+} from '@netro-runtime/core';
+import type { Scope } from '@netro-runtime/plugin-sdk';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 

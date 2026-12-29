@@ -1,4 +1,4 @@
-import type { Json } from '@netrobot/contracts';
+import type { Json } from '@netro-runtime/contracts';
 
 const shown = '[hidden]';
 

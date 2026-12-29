@@ -6,7 +6,7 @@ import {
   type Plugin,
   type PluginType,
   type Scope,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import { Peer } from './peer.js';
 import { remoteCore } from './remote-core.js';
 

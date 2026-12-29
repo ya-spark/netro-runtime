@@ -7,7 +7,7 @@ import {
   type NetroRuntime,
   type PluginPackage,
   readPackages,
-} from '@netrobot/core/runtime';
+} from '@netro-runtime/core';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
