@@ -25,6 +25,19 @@ export interface RulesOptions {
   libraries: (scope: Scope, ids: Id[]) => Promise<string[]>;
   /** What a tool that is not from a plugin does, in plain words. */
   ownTool: (id: string, tool: string) => string | undefined;
+  /** The name of something that a tool is about, such as a workflow, or nothing if not found. */
+  nameOf: (scope: Scope, about: About) => Promise<string | undefined>;
+}
+
+/** Something that a rule or an action has only the id of. */
+export interface About {
+  /** Such as "n8n.execute_workflow". */
+  action: string;
+  /** Such as "workflow". */
+  kind: string;
+  id: string;
+  /** The account it is seen with. */
+  signInId?: Id | undefined;
 }
 
 type Choice = Pick<Permission, 'agentId' | 'action' | 'only' | 'until'>;
@@ -60,7 +73,21 @@ export class Rules {
       } else if (name === 'folder') words += ` in ${values.join(' and ')}`;
       else if (name === 'command') words += `, only ${values.map((it) => `"${it}"`).join(', ')}`;
       else if (name === 'secret') words += `, only the file ${values.join(', ')}`;
-      else words += `, only for ${name} ${values.join(', ')}`;
+      else {
+        const named = values.map(async (id) => {
+          const known =
+            typeof action === 'string'
+              ? await this.options.nameOf(scope, {
+                  action,
+                  kind: name,
+                  id,
+                  signInId: only.account?.[0],
+                })
+              : undefined;
+          return known === undefined ? id : `"${known}"`;
+        });
+        words += `, only for ${name} ${(await Promise.all(named)).join(', ')}`;
+      }
     }
     return until === undefined ? words : `${words}, until ${until.slice(0, 10)}`;
   }
@@ -103,8 +130,21 @@ export class Rules {
     return Promise.all(
       waiting.map(async (item) => {
         const suggested = asked.find(({ id }) => id === item.approvalId)?.suggested ?? [];
+        const { name: action, targets } = item.action;
+        const names = await Promise.all(
+          Object.entries(targets).flatMap(([kind, ids]) =>
+            ids.map(async (id) => {
+              const about = { action, kind, id, signInId: targets.account?.[0] };
+              return { kind, name: await this.options.nameOf(scope, about) };
+            }),
+          ),
+        );
+        const known = names.flatMap(({ kind, name }) =>
+          name === undefined ? [] : [{ kind, name }],
+        );
         return {
           ...item,
+          ...(known.length > 0 && { names: known }),
           suggested: await Promise.all(
             suggested.map(async (choice) => ({
               ...choice,

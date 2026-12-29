@@ -46,7 +46,17 @@ const flows: OtherGateway = {
   description: 'Runs flows.',
   example: 'http://localhost:1234',
   ways: [
-    { path: '/mcp', tools: { find: { effect: 'read' }, run: { effect: 'run', untrusted: true } } },
+    {
+      path: '/mcp',
+      tools: {
+        find: { effect: 'read' },
+        run: {
+          effect: 'run',
+          untrusted: true,
+          about: { kind: 'flow', from: 'flowId', look: { tool: 'find', at: ['flow', 'name'] } },
+        },
+      },
+    },
     { path: '/one/' },
   ],
 };
@@ -279,7 +289,7 @@ test('another gateway takes only a description, and works beside our own', async
       const { id, method, params } = JSON.parse(text || '{}') as {
         id?: number;
         method?: string;
-        params?: { name: string };
+        params?: { name: string; arguments?: { flowId?: string } };
       };
       if (id === undefined) return response.writeHead(202).end();
       const results: Record<string, object> = {
@@ -295,7 +305,17 @@ test('another gateway takes only a description, and works beside our own', async
             inputSchema: { type: 'object' },
           })),
         },
-        'tools/call': { content: [{ type: 'text', text: `did ${params?.name}` }] },
+        'tools/call': {
+          content: [
+            {
+              type: 'text',
+              text:
+                params?.name === 'find'
+                  ? JSON.stringify({ flow: { name: `Flow ${params.arguments?.flowId}` } })
+                  : `did ${params?.name}`,
+            },
+          ],
+        },
       };
       const result = results[method!];
       response.writeHead(200, { 'content-type': 'application/json' });
@@ -345,14 +365,32 @@ test('another gateway takes only a description, and works beside our own', async
     const both = await agent('Both', [ours.id, theirs.id]);
     const names = (await gateways.toolsFor(both)).map(({ name }) => name);
     expect(names).toEqual(expect.arrayContaining(['echo', 'find', 'run']));
-    const call = { id: 'run-1', tool: 'run', input: {} };
+    const call = { id: 'run-1', tool: 'run', input: { flowId: 'a' } };
     // Running a flow asks, although finding one does not.
     const asked = await gateways.call(both, call).then(
       () => undefined,
       (error: { approvalId: string }) => error.approvalId,
     );
-    await runtime.gate.answer(person(), asked!, 'allow');
+    const [waiting] = await runtime.rules.waiting(person());
+    expect(waiting).toMatchObject({
+      names: [{ kind: 'flow', name: 'Flow a' }],
+      suggested: [
+        { only: { flow: ['a'] }, text: expect.stringContaining('only for flow "Flow a"') },
+        { only: {} },
+      ],
+    });
+    // Allowed from now on, but only this one.
+    const [keep] = waiting!.suggested;
+    await runtime.rules.answer(person(), asked!, 'allow', {
+      agentId: keep!.agentId,
+      action: keep!.action,
+      only: keep!.only,
+    });
     await expect(gateways.call(both, call)).resolves.toBe('did run');
+    await expect(gateways.call(both, { ...call, id: 'run-2' })).resolves.toBe('did run');
+    await expect(
+      gateways.call(both, { ...call, id: 'run-3', input: { flowId: 'b' } }),
+    ).rejects.toMatchObject({ code: 'needs_approval' });
   } finally {
     web.closeAllConnections();
     web.close();

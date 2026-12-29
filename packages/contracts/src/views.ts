@@ -157,6 +157,8 @@ export interface Waiting {
   /** The chat it came up in. */
   chatId?: Id;
   action: Action;
+  /** The names of what it is about, where the action has only ids, such as of a workflow. */
+  names?: { kind: string; name: string }[];
   suggested: (Pick<Permission, 'agentId' | 'action' | 'only'> & { text: string })[];
 }
 
