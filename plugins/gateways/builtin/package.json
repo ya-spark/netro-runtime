@@ -15,6 +15,7 @@
     "netro.plugin.json"
   ],
   "dependencies": {
+    "@netro-gateway/core": "0.1.0",
     "@netro-runtime/contracts": "0.1.0",
     "@netro-runtime/plugin-sdk": "0.1.0"
   }

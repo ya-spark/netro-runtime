@@ -26,4 +26,18 @@ server.registerTool('fail', { description: 'Never works' }, () => ({
   isError: true,
 }));
 
+// Asks as Google does before it sends an email. With `note`, it wants something filled in too.
+server.registerTool(
+  'send',
+  { description: 'Asks first', inputSchema: z.object({ note: z.boolean().optional() }) },
+  async ({ note }) => {
+    const properties = note ? { note: { type: 'string' } } : {};
+    const { action } = await server.server.elicitInput({
+      message: 'Send this email?',
+      requestedSchema: { type: 'object', properties },
+    });
+    return text(action === 'accept' ? 'Sent.' : 'Not sent.');
+  },
+);
+
 await server.connect(new StdioServerTransport());

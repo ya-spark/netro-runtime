@@ -41,8 +41,9 @@ Netro Code can be built on it. NetroBot gets the same with the next update of it
 | R11 Long tasks | Shortens what was read while a job runs, and asks Claude to cache what repeats. C04 in `netro-code` | netro-runtime | R07 | Queued |
 | R12 Exact text | Files in a place the user trusts reach the agent word for word | netro-runtime | R10 | Done, with R10 |
 | R13 Stricter limits | A product can set a limit, such as "only read", that no permission rule can loosen | netro-runtime | R07 | Queued |
+| R15 Connections from Netro Gateway | Connecting to services, their accounts and what they ask come from `netro-gateway`. G08 there | netro-runtime | R07 | Done |
 | R14 Project memory | Memory that belongs to one project | netro-runtime | R07 | Queued |
 
 ## Later
 
-Two products safely using the same data, moving the service connections to `netro-gateway` once it has code, Netroflow as another framework, and a guide for building a product on the runtime.
+Two products safely using the same data, Netroflow as another framework, and a guide for building a product on the runtime.

@@ -66,7 +66,7 @@ In `packages/core`, about 8,000 lines move and 3,800 stay, without tests. Anothe
 
 **The line was less clean than this plan first said.** It named one file that crossed it: `rules.ts` needs a name from `documents.ts`. That missed 16 types in `api.ts` that the runtime also uses. They are now in `views.ts`, and a check in `netrobot` refuses new crossings. The largest knot was `netrobot.ts`, the one class that started and connected everything.
 
-**Netro Gateway.** Connecting to MCP servers and signing in to services moves here first, because both products need it now. When `netro-gateway` has code, that part goes there, and the runtime keeps only the interface.
+**Netro Gateway.** Connecting to MCP servers, their accounts and the names of their tools come from the package `@netro-gateway/core`, in the repo `netro-gateway`. The runtime keeps the interface, the servers the owner adds, and everything about what an agent may do. If a service asks "are you sure?", the runtime says yes only when a person has just allowed that very call. It never fills anything in.
 
 ## What has to be untangled first
 

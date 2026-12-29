@@ -78,6 +78,11 @@ const repeatable: readonly Effect[] = ['read', 'draft'];
 export class Gate {
   /** Actions under way, so that the same call made twice at once is one action. */
   private readonly open = new Map<string, { action: string; result: Promise<Json> }>();
+  /**
+   * What a person said yes to one by one, and not by changing a rule. Not kept after a restart,
+   * and then it counts as allowed but not as seen.
+   */
+  private readonly seen = new Set<Id>();
 
   constructor(private readonly options: GateOptions) {}
 
@@ -86,14 +91,15 @@ export class Gate {
     scope: Scope,
     callId: Id,
     given: Action,
-    run: (details: Json) => Promise<Json>,
+    /** `approved` is true if a person said yes to exactly this action. */
+    run: (details: Json, approved: boolean) => Promise<Json>,
   ): Promise<Json> {
     const { workspaceId } = this.options.scopes.check(scope);
     const parsed = actionShape.safeParse(given);
     if (!parsed.success || typeof callId !== 'string' || callId === '') {
       throw new PluginFailure('invalid', 'That is not a complete action.');
     }
-    const work = new Work(this.options, pluginId, scope, callId, parsed.data as Action);
+    const work = new Work(this.options, this.seen, pluginId, scope, callId, parsed.data as Action);
     const key = JSON.stringify([workspaceId, pluginId, callId]);
     const same = this.open.get(key);
     if (same) {
@@ -134,13 +140,17 @@ export class Gate {
     }));
   }
 
-  /** Only for a person who has signed in. A plugin has no way to reach this. */
+  /**
+   * Only for a person who has signed in. A plugin has no way to reach this. With `byRule`, they
+   * changed a rule that covers it, and did not look at this one.
+   */
   async answer(
     scope: Scope,
     approvalId: Id,
     answer: 'allow' | 'deny',
     keep?: Pick<Permission, 'agentId' | 'action' | 'only' | 'until'>,
     edited?: Json,
+    byRule = false,
   ): Promise<void> {
     const { db, scopes, activity, events, safety, limit = 5000 } = this.options;
     const { workspaceId, userId } = scopes.check(scope);
@@ -169,6 +179,7 @@ export class Gate {
       .where((is) => is.and({ workspaceId, approvalId, state: 'waiting' }))
       .executeTakeFirst();
     if (numUpdatedRows === 0n) throw notWaiting();
+    if (answer === 'allow' && !byRule) this.seen.add(approvalId);
     if (answer === 'deny') {
       await activity.add(scope, {
         ...entry(row, action),
@@ -198,6 +209,7 @@ class Work {
 
   constructor(
     private readonly core: GateOptions,
+    private readonly seen: Set<Id>,
     pluginId: string,
     private readonly scope: Scope,
     callId: Id,
@@ -209,7 +221,7 @@ class Work {
     this.entry = entry({ pluginId, agentId, jobId }, action, scope.userId);
   }
 
-  async perform(run: (details: Json) => Promise<Json>): Promise<Json> {
+  async perform(run: (details: Json, approved: boolean) => Promise<Json>): Promise<Json> {
     const before = await this.find();
     if (before && !this.isSame(before)) return this.refuse(changed(), 'default');
     if (before?.state === 'done') return JSON.parse(before.result!) as Json;
@@ -235,10 +247,12 @@ class Work {
       edited === undefined
         ? this.entry
         : { ...this.entry, summary: `${this.entry.summary} (changed by you first)` };
+    // Each yes is used once.
+    const approved = before?.state === 'allowed' && this.seen.delete(before.approvalId!);
     await this.save({ state: 'running' });
     let result: Json;
     try {
-      result = (await run(edited === undefined ? this.action.details : edited)) ?? null;
+      result = (await run(edited === undefined ? this.action.details : edited, approved)) ?? null;
     } catch (error) {
       // The same call cannot be tried again, because it may have done something before it failed.
       return this.fail(toFailure(error), decidedBy, again);

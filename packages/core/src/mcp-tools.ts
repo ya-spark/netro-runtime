@@ -1,24 +1,35 @@
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { type Json, type Manifest, type Plugin, PluginFailure } from '@netro-runtime/contracts';
-import { plainEnvironment } from './isolated.js';
+import {
+  type Ask,
+  connect,
+  type Connection,
+  type FailureCode,
+  GatewayFailure,
+} from '@netro-gateway/core';
+import { type Manifest, type Plugin, PluginFailure } from '@netro-runtime/contracts';
 
 type Server = Exclude<Manifest['entry'], string>['mcp'];
 
 export interface McpOptions {
+  /** What messages call it. */
+  name?: string;
   /** Where a command runs. */
   folder: string;
   /**
    * This copy's own sign-in, given to a command as environment variables, and to a server on the
-   * web as headers. It is asked again for each request, because a sign-in can run out.
+   * web as headers. It is asked again for each request, because a sign-in can run out. With
+   * `renew`, the last one was refused.
    */
-  environment?: () => Promise<Record<string, string>>;
+  environment?: (renew: boolean) => Promise<Record<string, string>>;
   onCrash?: () => void;
 }
 
-/** The owner agreed to one host, and a redirect could lead to another. */
-const noRedirects = (url: string | URL, init?: RequestInit) =>
-  fetch(url, { ...init, redirect: 'error' });
+/** A failed call is never tried again by itself, because it may have done something. */
+export const asPluginFailure = (error: unknown): unknown =>
+  error instanceof GatewayFailure
+    ? new PluginFailure(error.code, error.message, { retry: false, cause: error.cause })
+    : error;
+
+const shorter = (text: string) => (text.length > 300 ? `${text.slice(0, 300)}…` : text);
 
 /**
  * Makes any MCP server look like a tool plugin. What the server says about its own tools, such
@@ -27,95 +38,98 @@ const noRedirects = (url: string | URL, init?: RequestInit) =>
  */
 export function mcpTools(
   server: Server,
-  { folder, environment = async () => ({}), onCrash }: McpOptions,
+  { name = 'The tool server', folder, environment = async () => ({}), onCrash }: McpOptions,
 ): Plugin<'tools'> {
-  let client: Client | undefined;
-  let stopping = false;
+  let connecting: AbortController | undefined;
+  let connection: Connection | undefined;
 
   return {
     async start(core) {
-      stopping = false;
-      const started = new Client({ name: 'netro', version: '0.0.0' });
-      client = started;
-      if ('command' in server) {
-        const transport = new StdioClientTransport({
-          // The same Node that runs the product, whether or not "node" can be found by name.
-          command: server.command === 'node' ? process.execPath : server.command,
-          args: server.args ?? [],
-          cwd: folder,
-          env: { ...plainEnvironment(), ...(await environment()) },
-          stderr: 'pipe',
-        });
-        transport.stderr?.on('data', (data: Buffer) => core.log('info', data.toString().trimEnd()));
-        await started.connect(transport);
-      } else {
-        await started.connect(
-          new StreamableHTTPClientTransport(new URL(server.url), {
-            fetch: async (url, init) => {
-              const headers = new Headers(init?.headers);
-              for (const [name, value] of Object.entries(await environment())) {
-                headers.set(name, value);
-              }
-              const answer = await noRedirects(url, { ...init, headers });
-              if (answer.status === 429) {
-                throw new PluginFailure(
-                  'unavailable',
-                  'The service says its limit is reached for now. Try again later, or tomorrow.',
-                  { retry: false },
-                );
-              }
-              return answer;
-            },
-          }),
-        );
+      const giveUp = (connecting = new AbortController());
+      const work = async <T>(doing: Promise<T>): Promise<T> => {
+        try {
+          return await doing;
+        } catch (error) {
+          throw asPluginFailure(error);
+        }
+      };
+      const service = { id: 'server', name, description: name, server };
+      const started = await work(
+        connect(service, {
+          client: { name: 'netro', version: '0.0.0' },
+          questions: true,
+          folder,
+          signal: giveUp.signal,
+          log: (message) => core.log('info', message),
+          credentials: async (renew) => {
+            try {
+              return await environment(renew);
+            } catch (error) {
+              // So that the person reads the reason, and not that it cannot be reached.
+              if (!(error instanceof PluginFailure)) throw error;
+              throw new GatewayFailure(codeOf(error), error.message);
+            }
+          },
+          ...(onCrash && { onClose: onCrash }),
+        }),
+      );
+      if (giveUp.signal.aborted) {
+        await started.close();
+        throw new PluginFailure('unavailable', `${name} is off.`);
       }
-      started.onclose = () => {
-        if (!stopping) onCrash?.();
-      };
-
-      let known = new Set<string>();
-      const listTools = async () => {
-        const { tools } = await started.listTools();
-        known = new Set(tools.map(({ name }) => name));
-        return tools;
-      };
+      connection = started;
 
       return {
         async health() {
-          await started.ping();
+          await work(started.check());
           return { ok: true };
         },
         features: async () => [],
-        async list() {
-          return (await listTools()).map(({ name, description, inputSchema }) => ({
-            name,
-            description: description ?? '',
-            input: inputSchema as Json,
-          }));
-        },
-        async call(_scope, { tool, input }) {
-          if (!known.has(tool)) await listTools();
-          if (!known.has(tool)) {
-            throw new PluginFailure('not_found', `There is no tool called "${tool}".`);
+        list: () => work(started.tools()),
+        async call(_scope, { tool, input, approved = false }) {
+          let mayAnswer = approved;
+          let refused: { message: string; because: string } | undefined;
+          // The person has just seen this call, so a plain "Are you sure?" is answered for them,
+          // once. They have not seen anything else that the service may ask.
+          const ask: Ask = async ({ message, fields }) => {
+            const { properties = {} } = fields as { properties?: object };
+            const isPlain = Object.keys(properties).length === 0;
+            if (isPlain && mayAnswer) {
+              mayAnswer = false;
+              return {};
+            }
+            refused ??= {
+              message,
+              because: isPlain
+                ? 'only a person who was asked about this very call can say yes'
+                : 'it wants something filled in, which is not possible here yet',
+            };
+            return undefined;
+          };
+          const done = await started.call(tool, input, { ask }).then(
+            (result) => ({ result }),
+            (error: unknown) => ({ error }),
+          );
+          if (refused) {
+            const then = 'error' in done ? String(done.error) : JSON.stringify(done.result);
+            // What it did with the no is there too, because it may have done something.
+            throw new PluginFailure(
+              'failed',
+              `${name} asked "${shorter(refused.message)}". The answer was no, because ${refused.because}. It then said: ${shorter(then)}`,
+            );
           }
-          const result = await started.callTool({
-            name: tool,
-            arguments: (input ?? {}) as Record<string, unknown>,
-          });
-          const text = result.content.flatMap((part) => (part.type === 'text' ? [part.text] : []));
-          if (result.isError) {
-            throw new PluginFailure('failed', text.join('\n') || 'The tool did not work.');
-          }
-          if (result.structuredContent !== undefined) return result.structuredContent as Json;
-          return result.content.every(({ type }) => type === 'text')
-            ? text.join('\n')
-            : (result.content as unknown as Json);
+          if ('error' in done) throw asPluginFailure(done.error);
+          return done.result;
         },
       };
     },
     async stop() {
-      stopping = true;
-      await client?.close();
+      connecting?.abort(new PluginFailure('unavailable', `${name} is off.`));
+      await connection?.close();
     },
   };
 }
+
+const codes: readonly string[] = ['invalid', 'not_found', 'not_allowed', 'unavailable'];
+const codeOf = ({ code }: PluginFailure): FailureCode =>
+  codes.includes(code) ? (code as FailureCode) : 'failed';
