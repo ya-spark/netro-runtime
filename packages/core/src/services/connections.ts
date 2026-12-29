@@ -34,7 +34,7 @@ export interface ConnectionsOptions {
 
 const signInName = (signInId: Id) => `signin:${signInId}`;
 const effectsFile = 'effects.json';
-const addedBy = 'Added by you';
+export const addedBy = 'Added by you';
 const clientName = 'client';
 /** How long a person has to finish signing in. */
 const signInTime = 10 * 60 * 1000;

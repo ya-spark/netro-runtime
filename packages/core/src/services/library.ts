@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import {
-  type Id,
   type Json,
   manifestFile,
   PluginFailure,
@@ -12,7 +11,9 @@ import {
   type Job,
   type Scope,
   singleTypes,
+  toFailure,
 } from '@netro-runtime/contracts';
+import { gt } from 'semver';
 import type { Database } from '../data/database.js';
 import type { DataFolder } from '../data/folder.js';
 import { everywhere, setOption } from '../data/options.js';
@@ -21,6 +22,7 @@ import { type PluginPackage, readPackage } from '../packages.js';
 import type { Plugins } from '../plugins.js';
 import { offOption, turnedOff } from '../recovery.js';
 import type { Plan, Replacer } from '../replacer.js';
+import { addedBy } from './connections.js';
 import type { Scopes } from './scopes.js';
 import { filesAt, folderWith, unzip } from './skills.js';
 
@@ -41,6 +43,7 @@ export interface LibraryOptions {
 /** These protect everything else, so replacing one needs the password again. */
 const guards = ['accounts', 'safety'];
 const incoming = '.incoming';
+const earlier = '.earlier';
 
 const bad = (message: string) => new PluginFailure('invalid', message);
 
@@ -74,7 +77,11 @@ export class Library {
     if (guards.includes(type) && !(await this.options.password(password ?? ''))) {
       throw new PluginFailure('not_allowed', 'Type your password to replace this one.');
     }
-    this.refuseIfHere(id);
+    if (this.updates(item)) {
+      await this.update(item);
+      this.read_.delete(token);
+      return;
+    }
     const home = join(this.options.folder.plugins, type, id);
     await rm(home, { recursive: true, force: true });
     await mkdir(dirname(home), { recursive: true });
@@ -92,6 +99,76 @@ export class Library {
       await rm(home, { recursive: true, force: true });
       throw error;
     }
+  }
+
+  /** Puts a newer version in place. If it does not start, the one before goes on as it was. */
+  private async update(item: PluginPackage): Promise<void> {
+    const { db, folder, plugins } = this.options;
+    const { id, name } = item.manifest;
+    const before = this.find(id);
+    const wasOn = plugins()
+      .live()
+      .some((loaded) => loaded.package.manifest.id === id);
+    const old = join(folder.plugins, earlier, id);
+    const home = before.folder;
+    await plugins().remove(id);
+    // It may bring its data up to date, which the one before could not read.
+    const data = await this.dataOf(id);
+    await rm(old, { recursive: true, force: true });
+    await mkdir(dirname(old), { recursive: true });
+    await rename(home, old);
+    try {
+      await rename(item.folder, home);
+      const placed = { ...item, folder: home };
+      this.drop(id);
+      this.options.packages.push(placed);
+      if (wasOn) {
+        await plugins().add(placed);
+        // A tool starts only when it is used, with its account, so it is not tried here.
+        const now = plugins()
+          .status()
+          .find((status) => status.id === id);
+        if (now?.state === 'failed') {
+          throw new PluginFailure('failed', now.problem ?? `${name} did not start.`);
+        }
+      }
+    } catch (error) {
+      await plugins().remove(id);
+      await rm(home, { recursive: true, force: true });
+      await rename(old, home);
+      await data.putBack();
+      this.drop(id);
+      this.options.packages.push(before);
+      if (wasOn) await plugins().add(before);
+      const { message } = toFailure(error);
+      throw new PluginFailure('failed', `${name} was not updated. ${message}`, { cause: error });
+    }
+    await rm(old, { recursive: true, force: true });
+    await db.deleteFrom('activations').where('pluginId', '=', id).execute();
+  }
+
+  /** What a plugin has saved, to put back if a newer version of it does not work. */
+  private async dataOf(id: string) {
+    const { db } = this.options;
+    const versions = await db
+      .selectFrom('dataVersions')
+      .selectAll()
+      .where('pluginId', '=', id)
+      .execute();
+    const records = await db
+      .selectFrom('records')
+      .select(['workspaceId', 'pluginId', 'collection', 'id', 'value', 'words'])
+      .where('pluginId', '=', id)
+      .execute();
+    const putBack = () =>
+      db.transaction().execute(async (inside) => {
+        for (const table of ['records', 'dataVersions'] as const) {
+          await inside.deleteFrom(table).where('pluginId', '=', id).execute();
+        }
+        for (const row of versions) await inside.insertInto('dataVersions').values(row).execute();
+        for (const row of records) await inside.insertInto('records').values(row).execute();
+      });
+    return { putBack };
   }
 
   /** Takes a plugin away. One that came with the product is switched off, and can come back. */
@@ -233,7 +310,7 @@ export class Library {
     const item = await readPackage(folder, { bundled: false });
     if (!('manifest' in item)) throw bad(item.problems.join(' '));
     const { id, type, name, description, author, version, permissions } = item.manifest;
-    this.refuseIfHere(id);
+    const before = this.updates(item);
     this.read_.set(token, item);
 
     const single = singleTypes.includes(type);
@@ -265,14 +342,26 @@ export class Library {
       access: permissions as Json,
       ...(current && { replaces: current.package.manifest.name }),
       left,
+      ...(before && { updates: before.manifest.version }),
       needsPassword: guards.includes(type),
     };
   }
 
-  private refuseIfHere(id: Id): void {
-    if (this.options.packages.some(({ manifest }) => manifest.id === id)) {
+  /** The one it is a newer version of, or nothing. Any other with its id is refused. */
+  private updates({ manifest }: PluginPackage): PluginPackage | undefined {
+    const { id, type, author, version } = manifest;
+    const here = this.options.packages.find((item) => item.manifest.id === id);
+    if (!here) return undefined;
+    const now = here.manifest;
+    // It gets the keys and data of the one before, so nothing else may take that one's place.
+    const same = now.type === type && now.author.name === author.name && author.name !== addedBy;
+    if (here.bundled || !same || singleTypes.includes(type)) {
       throw bad('A plugin with this name is installed already. Delete it first.');
     }
+    if (!gt(version, now.version)) {
+      throw bad(`${now.name} ${now.version} is installed already, and this one is not newer.`);
+    }
+    return here;
   }
 
   private find(id: string): PluginPackage {

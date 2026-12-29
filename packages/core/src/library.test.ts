@@ -59,9 +59,68 @@ test('a plugin is read, added and deleted without touching a file', async () => 
   expect(ids()).not.toContain('my-tool');
   await runtime.library.add(person(), read.token);
   expect(ids()).toContain('my-tool');
-  await expect(runtime.library.fromFile(person(), bytes)).rejects.toThrow('already');
+  await expect(runtime.library.fromFile(person(), bytes)).rejects.toThrow('not newer');
   await runtime.library.remove(person(), 'my-tool', { data: true });
   expect(ids()).not.toContain('my-tool');
+});
+
+/** A plugin in code, that starts or does not. Its only model has the name of its version. */
+const coded = (version: string, author = 'Someone', dataVersion = 1, first = '') =>
+  zip({
+    'netro.plugin.json': manifest({
+      type: 'models',
+      version,
+      author: { name: author },
+      entry: './index.js',
+      permissions: {},
+      dataVersion,
+    }),
+    'package.json': '{"type":"module"}',
+    'index.js': `export default {
+      migrations: [
+        { to: 2, up: (store, scope) => store.put(scope, 'notes', 'n', 'new form'), down() {} },
+      ],
+      async start(core) {
+        ${first}
+        return {
+          health: async () => ({ ok: true }),
+          features: async () => [],
+          list: async (scope) => {
+            const kept = await core.store.get(scope, 'notes', 'n');
+            if (!kept) await core.store.put(scope, 'notes', 'n', 'old form');
+            return [{ id: 'v${version}', name: kept ?? 'none' }];
+          },
+          run: async function* () {},
+        };
+      },
+      async stop() {},
+    };`,
+  });
+
+test('an added plugin is updated in place, and stays as it was if the new one fails', async () => {
+  const add = async (bytes: Uint8Array) => {
+    const read = await runtime.library.fromFile(person(), bytes);
+    await runtime.library.add(person(), read.token);
+    return read;
+  };
+  const version = async () => {
+    const form = (await runtime.pluginForms(person())).find(({ id }) => id === 'my-tool');
+    const [model] = await (await runtime.plugins.use('models', 'my-tool')).list(person());
+    return [form?.version, form?.added, model?.id, model?.name];
+  };
+  expect(await add(coded('1.0.0'))).not.toHaveProperty('updates');
+  expect(await version()).toEqual(['1.0.0', true, 'v1.0.0', 'none']);
+  expect(await add(coded('1.1.0'))).toMatchObject({ updates: '1.0.0', version: '1.1.0' });
+  expect(await version()).toEqual(['1.1.0', true, 'v1.1.0', 'old form']);
+
+  await expect(add(coded('1.2.0', 'Someone', 2, `throw new Error('no');`))).rejects.toThrow(
+    'was not updated',
+  );
+  expect(await version()).toEqual(['1.1.0', true, 'v1.1.0', 'old form']);
+  // Its data had been brought up to date by then, and was put back.
+  await expect(add(coded('1.0.5'))).rejects.toThrow('not newer');
+  // It would get the keys and data of the one before.
+  await expect(add(coded('2.0.0', 'Another'))).rejects.toThrow('Delete it first');
 });
 
 test('a damaged plugin, or one for another version, is refused', async () => {

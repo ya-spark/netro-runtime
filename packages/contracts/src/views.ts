@@ -13,6 +13,9 @@ export interface PluginForm {
   name: string;
   description: string;
   state: PluginState;
+  version: string;
+  /** Added by the user. It did not come with the product. */
+  added: boolean;
   problem?: string;
   settings?: {
     /** JSON Schema. A field marked `writeOnly` is a key or password. */
@@ -134,6 +137,8 @@ export interface PluginPreview {
   /** Its permissions, as its package states them. */
   access: Json;
   replaces?: string;
+  /** The version that is here now, when this is a newer one of the same plugin. */
+  updates?: string;
   /** What could not move to it from the one in use. */
   left: string[];
   needsPassword: boolean;
