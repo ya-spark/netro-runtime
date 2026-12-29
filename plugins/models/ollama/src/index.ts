@@ -7,6 +7,21 @@ interface Shown {
   model_info?: Record<string, unknown>;
 }
 
+/**
+ * Small models sometimes write the use of a tool in a way that Ollama cannot read. It then gives an
+ * error in place of an answer. The model is asked again, as it rarely does that twice.
+ */
+function askedAgain(request: typeof fetch): typeof fetch {
+  return async (...args) => {
+    for (let left = 2; ; left--) {
+      const response = await request(...args);
+      if (response.status !== 500 || left === 0) return response;
+      const said = await response.clone().text();
+      if (!/syntax error|tool.?call|unexpected end/i.test(said)) return response;
+    }
+  };
+}
+
 export function ollama(request: typeof fetch = (...args) => fetch(...args)) {
   return definePlugin('models', {
     async start(core) {
@@ -68,7 +83,7 @@ export function ollama(request: typeof fetch = (...args) => fetch(...args)) {
         },
         async connect(scope, model) {
           const { address, contextTokens, think } = await settings(scope);
-          const provider = createOllama({ baseURL: `${address}/api`, fetch: request });
+          const provider = createOllama({ baseURL: `${address}/api`, fetch: askedAgain(request) });
           const shown = await show(address, model);
           const num_ctx = reads(shown, contextTokens);
           return {
