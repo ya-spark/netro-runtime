@@ -6,6 +6,7 @@ import type {
   Id,
   Job,
   Message,
+  Task,
   Time,
 } from '@netro-runtime/contracts';
 import type { Generated } from 'kysely';
@@ -118,10 +119,12 @@ export interface Tables {
     messageId: Id;
     fromType: Job['from']['type'];
     fromId: Id;
-    /** "paused" is one that "Pause everything" holds. */
-    state: 'open' | 'paused' | 'ended';
+    /** "paused" is one that "Pause everything" holds. "listed" waits for its agent to be free. */
+    state: 'listed' | 'open' | 'paused' | 'ended';
     at: Time;
   };
+  /** Where a job is on the list of its agent, and how it ended. */
+  tasks: { workspaceId: Id; jobId: Id; place: number; outcome: Task['outcome'] | null };
   /** Every action that went to the permission gate, so that none is done twice. */
   calls: {
     workspaceId: Id;

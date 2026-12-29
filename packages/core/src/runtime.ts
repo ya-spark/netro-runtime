@@ -75,6 +75,11 @@ export interface Product {
   libraries?(scope: Scope, ids: Id[]): Promise<string[]>;
   /** What an agent may ask to change. Without it, every change is refused. */
   manage?: Pick<Manage, 'change' | 'pass'>;
+  /**
+   * Has each agent take one task at a time. New work waits on its list, unless the one before it
+   * waits for a person.
+   */
+  oneAtATime?: boolean;
   /** Tells the person something that no job is about, such as that a backup failed. */
   tell?(text: string, key: string): Promise<void>;
   /** Checks the owner's password. Without it, what needs one cannot be done. */
@@ -151,6 +156,7 @@ export class NetroRuntime {
       framework: () => this.plugins.use('framework'),
       clean: (text) => secrets.redactor.clean(text),
       fileOf: (workspaceId, callId) => this.chatFiles.byCall(workspaceId, callId),
+      rested: (workspaceId, job) => this.jobs.rested(workspaceId, job),
     });
     this.chats = new CoreChats(db, scopes, (scope, chatId) => this.chatFiles.forget(scope, chatId));
     this.events = new EventHub(scopes, log);
@@ -176,6 +182,7 @@ export class NetroRuntime {
       trails: this.trails,
       goOn: (workspaceId, jobId) => this.costs.goOn(workspaceId, jobId),
       framework: () => this.plugins.use('framework'),
+      oneAtATime: product.oneAtATime ?? false,
       halt: (jobId) => this.folders.stop(jobId),
     });
     this.memories = new Memories({ db, scopes, plugins: () => this.plugins });
