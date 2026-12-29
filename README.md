@@ -6,12 +6,15 @@ The part that runs agents, shared by every Netro product: Netro Assistant, Netro
 - [Plan](docs/PLAN.md): how it was separated from `netrobot`, and how the products use it
 - [Queue](QUEUE.md): the work, in order
 
-## Two copies for now
+## Use it in a product
 
-[`netrobot`](https://github.com/ya-spark/netrobot) still uses its own copy of this code, because this repo is private.
+The packages are not on npm yet, so a product keeps built copies of them. [`netrobot`](https://github.com/ya-spark/netrobot) has them in `vendor/`, and brings in the newest with:
 
-- Change what `netrobot` already has **there**. Then run `sh scripts/from-netrobot.sh` here, which brings the change over with its history. It needs [git-filter-repo](https://github.com/newren/git-filter-repo).
-- Build what is new **here**.
+```sh
+node scripts/update-runtime.mjs <folder of netro-runtime>
+```
+
+Change the runtime here first, and merge it. Then run that in `netrobot`, and open a pull request there. `npm run packages -- <folder>` makes the packages by themselves.
 
 ## Work on it
 

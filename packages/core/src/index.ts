@@ -44,6 +44,7 @@ export type { Rules } from './services/rules.js';
 export type { Scopes } from './services/scopes.js';
 export {
   about,
+  filesAt,
   folderWith,
   hidden,
   largestZip,
