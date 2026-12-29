@@ -6,6 +6,7 @@ import type {
   Id,
   Job,
   Message,
+  Project,
   Time,
 } from '@netro-runtime/contracts';
 import type { Generated } from 'kysely';
@@ -68,6 +69,9 @@ export interface Tables {
   settings: { workspaceId: Id; pluginId: string; value: string };
   files: FileInfo & { workspaceId: Id };
   chats: Chat & { workspaceId: Id };
+  projects: Project & { workspaceId: Id; at: Time };
+  /** Which project a chat belongs to. Most belong to none. */
+  projectChats: { workspaceId: Id; chatId: Id; projectId: Id };
   messages: {
     seq: Generated<number>;
     id: Id;

@@ -40,8 +40,8 @@ Netro Code can be built on it. NetroBot gets the same with the next update of it
 | R10 Files and commands | Tools to read, search and change files and run commands. Item 022 in `netro-platform` and C03 in `netro-code` | netro-runtime | R07 | Done. The [notes](docs/FOLDERS.md) say how it works |
 | R11 Long tasks | Shortens what was read while a job runs, and asks Claude to cache what repeats. C04 in `netro-code` | netro-runtime | R07 | Done. The [notes](docs/LONG-TASKS.md) say how it works |
 | R12 Exact text | Files in a place the user trusts reach the agent word for word | netro-runtime | R10 | Done, with R10 |
-| R13 Stricter limits | A product can set a limit, such as "only read", that no permission rule can loosen | netro-runtime | R07 | Queued |
-| R14 Project memory | Memory that belongs to one project | netro-runtime | R07 | Queued |
+| R13 Stricter limits | A product can set a limit, such as "only read", that no permission rule can loosen | netro-runtime | R07 | Done. `forbid` in [what a product sets](docs/PRODUCT.md) |
+| R14 Project memory | Memory that belongs to one project | netro-runtime | R07 | Done. See [projects](docs/PRODUCT.md) |
 
 ## Later
 

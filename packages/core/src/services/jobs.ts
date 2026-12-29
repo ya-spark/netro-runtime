@@ -16,6 +16,7 @@ import type { Tables } from '../data/tables.js';
 import type { CoreChats } from './chats.js';
 import type { EventHub } from './events.js';
 import type { Pause } from './pause.js';
+import type { Projects } from './projects.js';
 import type { Scopes } from './scopes.js';
 import type { Trails } from './trails.js';
 
@@ -32,12 +33,15 @@ export interface JobsOptions {
   framework: () => Promise<Framework>;
   /** Ends what a job is doing on the computer, such as a command. */
   halt: (jobId: Id) => void;
+  projects: Projects;
 }
 
 export interface Request {
   agentId: Id;
   /** Without one, a new chat is started. */
   chatId?: Id;
+  /** The project that a new chat belongs to. It stays in it. */
+  projectId?: Id;
   text: string;
   files?: Id[];
   /** Who asked, if not the person themselves. */
@@ -65,9 +69,7 @@ export class Jobs {
     const { workspaceId, userId } = this.person(scope);
     this.refuseIfPaused(workspaceId);
     const { agentId, text, files } = request;
-    const chatId =
-      request.chatId ??
-      (await this.options.chats.create(scope, { agentId, title: text.slice(0, 60) })).id;
+    const chatId = request.chatId ?? (await this.newChat(scope, request));
     const id = randomUUID();
     const { id: messageId } = await this.options.chats.add(
       scope,
@@ -76,6 +78,14 @@ export class Jobs {
     );
     const from = request.from ?? { type: 'person', id: userId };
     return this.begin(workspaceId, { id, agentId, chatId, messageId, from });
+  }
+
+  private async newChat(scope: Scope, { agentId, text, projectId }: Request): Promise<Id> {
+    const { chats, projects } = this.options;
+    if (projectId !== undefined) await projects.get(scope, projectId);
+    const { id } = await chats.create(scope, { agentId, title: text.slice(0, 60) });
+    if (projectId !== undefined) await projects.take(scope, projectId, id);
+    return id;
   }
 
   /**

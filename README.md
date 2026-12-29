@@ -6,6 +6,7 @@ The part that runs agents, shared by every Netro product: Netro Assistant, Netro
 - [Plan](docs/PLAN.md): how it was separated from `netrobot`, and how the products use it
 - [Files and commands](docs/FOLDERS.md): what an agent can do in your folders, and what it cannot
 - [Long tasks](docs/LONG-TASKS.md): how a long job stays within what the model can read, and costs less
+- [What a product sets](docs/PRODUCT.md): limits and projects
 - [Queue](QUEUE.md): the work, in order
 
 ## Use it in a product

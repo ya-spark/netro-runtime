@@ -41,6 +41,7 @@ export type { Gate } from './services/gate.js';
 export type { Library } from './services/library.js';
 export type { Memories } from './services/memories.js';
 export type { Pause } from './services/pause.js';
+export type { Projects } from './services/projects.js';
 export type { Rules } from './services/rules.js';
 export type { Scopes } from './services/scopes.js';
 export {
