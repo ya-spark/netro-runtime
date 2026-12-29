@@ -107,6 +107,24 @@ test('asks Ollama for room for a long chat, and skips models that cannot chat', 
   expect(JSON.parse(chat.body)).toMatchObject({ options: { num_ctx: 32_768 } });
 });
 
+test('asks again when the model used a tool in a way that Ollama cannot read', async () => {
+  const server = fake();
+  let wrong = 0;
+  let error = 'XML syntax error on line 4: element <function> closed by </parameter>';
+  const { ask } = await start(async (input, init) => {
+    if (String(input).endsWith('/api/chat') && wrong-- > 0)
+      return Response.json({ error }, { status: 500 });
+    return server.request(input, init);
+  });
+  wrong = 2;
+  expect(text(await ask([say]))).toBe('Hello there');
+  wrong = 3;
+  await expect(ask([say])).rejects.toMatchObject({ code: 'unavailable' });
+  // Another error is not one that asking again mends.
+  [wrong, error] = [1, 'out of memory'];
+  await expect(ask([say])).rejects.toMatchObject({ code: 'unavailable' });
+});
+
 test('says clearly when Ollama is not running', async () => {
   const { models, scope, ask } = await start(async () => {
     throw new TypeError('fetch failed');
