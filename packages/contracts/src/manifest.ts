@@ -85,6 +85,8 @@ const oauth = z.strictObject({
   revokeUrl: z.url({ protocol: /^https?$/ }).optional(),
   scopes: z.array(text).min(1),
   params: z.record(z.string(), z.string()).optional(),
+  /** Servers with the same word here use one key file, such as every Google one. */
+  client: text.optional(),
   /** Where the owner makes their key. */
   setupUrl: z.url({ protocol: /^https$/ }).optional(),
 });
@@ -93,13 +95,31 @@ const signIn = z.union([
   z.strictObject({ oauth }),
   z.strictObject({
     /** A key the person pastes, given to the server under this name. */
-    key: z.strictObject({ name: text, setupUrl: z.url({ protocol: /^https$/ }).optional() }),
+    key: z.strictObject({
+      name: text,
+      /** Comes before the key, such as "Bearer ". */
+      prefix: z.string().optional(),
+      setupUrl: z.url({ protocol: /^https$/ }).optional(),
+    }),
   }),
 ]);
 
 const names = z.array(text);
+const effects = [
+  'read',
+  'draft',
+  'change',
+  'send',
+  'post',
+  'spend',
+  'delete',
+  'erase',
+  'run',
+] as const;
 const toolFacts = z.strictObject({
-  effect: z.enum(['read', 'draft', 'change', 'send', 'post', 'spend', 'delete', 'erase', 'run']),
+  effect: z.enum(effects),
+  /** What it does instead when nobody else is named in `recipients`. */
+  alone: z.enum(effects).optional(),
   /** Gives back what others wrote, which is read with no tools before the agent sees it. */
   untrusted: z.boolean().optional(),
   /** Which arguments say who something goes to, so that a rule can be kept to them. */
@@ -151,7 +171,13 @@ export interface Manifest {
   /** Major version of its type's interface. */
   interface: number;
   /** The file to start. A tool plugin gives an MCP server instead. */
-  entry: string | { mcp: { command: string; args?: string[] | undefined } | { url: string } };
+  entry:
+    | string
+    | {
+        mcp:
+          | { command: string; args?: string[] | undefined }
+          | { url: string; headers?: Record<string, string> | undefined };
+      };
   permissions: Permissions;
   /** JSON Schema. The core draws the settings form from it. */
   settings?: { [key: string]: Json } | undefined;
@@ -189,7 +215,11 @@ const manifest = z
         z.strictObject({
           mcp: z.union([
             z.strictObject({ command: text, args: z.array(z.string()).optional() }),
-            z.strictObject({ url: z.url({ protocol: /^https?$/ }) }),
+            z.strictObject({
+              url: z.url({ protocol: /^https?$/ }),
+              /** Sent with every request. Never for a key. */
+              headers: z.record(z.string(), z.string()).optional(),
+            }),
           ]),
         }),
       ],

@@ -13,6 +13,28 @@ import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 
 let folder: DataFolder;
 let runtime: NetroRuntime;
+let start: () => Promise<NetroRuntime>;
+
+/** On the web, and lets nobody in without a key. */
+const guarded: PluginPackage = {
+  bundled: true,
+  folder: tmpdir(),
+  manifest: {
+    id: 'guarded',
+    type: 'tools',
+    name: 'Guarded',
+    description: 'Needs a key',
+    author: { name: 'Test' },
+    version: '1.0.0',
+    runtime: '>=0.0.0',
+    interface: 1,
+    entry: { mcp: { url: 'http://127.0.0.1:9/mcp' } },
+    permissions: {},
+    signIn: { key: { name: 'Authorization', prefix: 'Bearer ' } },
+    tools: { look: { effect: 'read' } },
+    dataVersion: 1,
+  },
+};
 
 beforeEach(async () => {
   folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
@@ -21,13 +43,16 @@ beforeEach(async () => {
     const found = await readPackages(root, { bundled: true, version: '0.5.0' });
     return found.filter((item): item is PluginPackage => 'manifest' in item);
   };
-  runtime = await startRuntime({
-    folder,
-    packages: [
-      ...(await packages('../test-plugins/good/')).filter((i) => i.manifest.type !== 'gateways'),
-      ...(await packages('../../../plugins/')).filter((i) => i.manifest.type === 'gateways'),
-    ],
-  });
+  start = async () =>
+    startRuntime({
+      folder,
+      packages: [
+        guarded,
+        ...(await packages('../test-plugins/good/')).filter((i) => i.manifest.type !== 'gateways'),
+        ...(await packages('../../../plugins/')).filter((i) => i.manifest.type === 'gateways'),
+      ],
+    });
+  runtime = await start();
 });
 afterEach(async () => {
   await stopRuntime(runtime);
@@ -103,4 +128,52 @@ test('only a person can change what is connected', async () => {
   await expect(
     runtime.connections.add(own, { name: 'x', url: 'https://example.com/mcp' }),
   ).rejects.toMatchObject({ code: 'not_allowed' });
+});
+
+test('a name never moves to another account when the first one stops working', async () => {
+  const gateways = await runtime.plugins.use('gateways');
+  const accounts: string[] = [];
+  const linked: string[] = [];
+  for (const name of ['Home', 'Work']) {
+    const signInId = await runtime.connections.signIn(person(), 'example-tools', { ACCOUNT: name });
+    accounts.push(signInId);
+    const tools = [{ pluginId: 'example-tools', signInId }];
+    linked.push((await gateways.save(person(), { name, tools })).id);
+  }
+  const both = await agent('Both', linked);
+  const names = async () => (await gateways.toolsFor(both)).map(({ name }) => name);
+  expect(await names()).toEqual(expect.arrayContaining(['home_echo', 'work_echo']));
+  expect(await names()).not.toContain('echo');
+
+  // Home is no longer signed in, so its tools cannot be listed.
+  await runtime.secrets.delete({
+    workspaceId: 'home',
+    pluginId: 'example-tools',
+    name: `signin:${accounts[0]}`,
+  });
+  await stopRuntime(runtime);
+  runtime = await start();
+  const after = await (
+    await runtime.plugins.use('gateways')
+  ).toolsFor(runtime.scopes.make({ workspaceId: 'home', agentId: both.agentId! }));
+  expect(after.map(({ name }) => name)).toContain('work_echo');
+  expect(after.map(({ name }) => name)).not.toContain('echo');
+  expect(after.map(({ name }) => name)).not.toContain('home_echo');
+});
+
+test('a service that needs a key shows its tools before it has one', async () => {
+  const found = async () =>
+    (await runtime.connections.list(person())).find(({ id }) => id === 'guarded')!;
+  const before = await found();
+  expect(before.tools.map(({ name }) => name)).toEqual(['look']);
+  expect(before.problem).toBeUndefined();
+  expect(before.signIn).toMatchObject({ kind: 'key', connected: false });
+
+  await runtime.connections.setKey(person(), 'guarded', ' my-key ');
+  expect((await found()).signIn).toMatchObject({ connected: true });
+  const [gateway] = await (await runtime.plugins.use('gateways')).list(person());
+  const { signInId } = gateway!.tools[0]!;
+  await expect(runtime.connections.keys('guarded', signInId!)).resolves.toEqual({
+    Authorization: 'Bearer my-key',
+  });
 });

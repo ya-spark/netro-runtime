@@ -255,7 +255,7 @@ export class NetroRuntime {
       plugins: () => this.plugins,
     });
     this.plugins = new Plugins({
-      signIn: (pluginId, signInId) => this.connections.keys(pluginId, signInId),
+      signIn: (pluginId, signInId, renew) => this.connections.keys(pluginId, signInId, renew),
       services: (manifest, dataSet) => this.services(manifest, dataSet),
       guard: (user, used, calls, signInId) => this.guard(user, used, calls, signInId),
       prepare: (manifest, plugin, core, dataSet) => this.prepare(manifest, plugin, core, dataSet),
@@ -449,7 +449,7 @@ export class NetroRuntime {
         callId: Id,
         action: Action,
         run: (details: Json) => Promise<T>,
-      ) => this.gate.act(id, scope, callId, action, run) as Promise<T>,
+      ) => this.gate.act(id, scope, callId, action, (details) => run(details)) as Promise<T>,
       manage: {
         plugins: async (scope) => {
           scopes.check(scope);
@@ -481,11 +481,16 @@ export class NetroRuntime {
     calls: Interfaces[T],
     signInId?: Id,
   ): Interfaces[T] {
-    const act = (scope: Scope, callId: Id, action: Action, run: (details: Json) => Promise<Json>) =>
-      this.gate.act(user.id, scope, callId, action, run);
+    const act = (
+      scope: Scope,
+      callId: Id,
+      action: Action,
+      run: (details: Json, approved: boolean) => Promise<Json>,
+    ) => this.gate.act(user.id, scope, callId, action, run);
     if (used.type === 'tools') {
       const tools = calls as Tools;
-      const effectOf = (tool: string) => this.connections.effect(used.id, tool);
+      const effectOf = (tool: string, input?: Json) =>
+        this.connections.effect(used.id, tool, input);
       const guarded: Tools = {
         ...tools,
         // Plugins see what the core takes each tool to do, not what the tool claims.
@@ -497,18 +502,20 @@ export class NetroRuntime {
               untrusted: this.connections.untrusted(used.id, info.name),
             })),
           ),
-        call: async (scope, call) => {
+        call: async (scope, { id, tool, input }) => {
           const action: Action = {
-            name: `${used.id}.${call.tool}`,
-            effect: await effectOf(call.tool),
-            summary: `Use "${call.tool}" from ${used.name}`,
-            details: call.input ?? null,
+            name: `${used.id}.${tool}`,
+            effect: await effectOf(tool, input ?? null),
+            summary: `Use "${tool}" from ${used.name}`,
+            details: input ?? null,
             targets: {
               ...(signInId !== undefined && { account: [signInId] }),
-              ...this.connections.targets(used.id, call.tool, call.input),
+              ...this.connections.targets(used.id, tool, input),
             },
           };
-          return act(scope, call.id, action, (input) => tools.call(scope, { ...call, input }));
+          return act(scope, id, action, (input, approved) =>
+            tools.call(scope, { id, tool, input, approved }),
+          );
         },
       };
       return guarded as Interfaces[T];

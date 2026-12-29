@@ -1,9 +1,17 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  effectOf,
+  type Keep,
+  type Service,
+  SignIns,
+  targets,
+  type ToolFacts,
+} from '@netro-gateway/core';
+import {
   type Effect,
   type Id,
+  type Json,
   type Manifest,
   manifestFile,
   PluginFailure,
@@ -13,6 +21,7 @@ import {
   type ToolEffect,
   type Tools,
 } from '@netro-runtime/contracts';
+import { asPluginFailure } from '../mcp-tools.js';
 import type { Database } from '../data/database.js';
 import type { Secrets } from '../data/secrets.js';
 import { type PluginPackage, readPackage } from '../packages.js';
@@ -32,27 +41,15 @@ export interface ConnectionsOptions {
   plugins: () => Plugins;
 }
 
-const signInName = (signInId: Id) => `signin:${signInId}`;
 const effectsFile = 'effects.json';
 export const addedBy = 'Added by you';
-const clientName = 'client';
+/** Where a provider sends the person back to. */
+const callback = '/api/oauth/callback';
 /** How long a person has to finish signing in. */
 const signInTime = 10 * 60 * 1000;
 
-interface Client {
-  id: string;
-  secret: string;
-}
-
-interface Tokens {
-  oauth: { refresh: string; access: string; expires: number };
-}
-
 interface Pending {
   scope: Scope;
-  pluginId: string;
-  verifier: string;
-  redirectUri: string;
   gatewayId?: Id;
   until: number;
 }
@@ -60,6 +57,7 @@ interface Pending {
 /** The MCP servers the owner adds, and the accounts they are signed in to. */
 export class Connections {
   private readonly pending = new Map<string, Pending>();
+  private readonly signIns = new Map<Id, SignIns>();
 
   constructor(private readonly options: ConnectionsOptions) {}
 
@@ -142,18 +140,18 @@ export class Connections {
       const server: ToolServer = { id, name, description, added: byOwner(item), tools: [] };
       const spec = bundled ? manifest.signIn : undefined;
       if (spec) {
-        const place = { workspaceId: scope.workspaceId, pluginId: id };
-        const kept = await this.options.secrets.names(place);
+        const accounts = this.accounts(scope.workspaceId);
         const { setupUrl } = 'oauth' in spec ? spec.oauth : spec.key;
         server.signIn = {
           kind: 'oauth' in spec ? 'oauth' : 'key',
-          hasKey: kept.includes(clientName),
-          connected: kept.some((name) => name.startsWith(signInName(''))),
+          hasKey: 'oauth' in spec && (await accounts.hasClient(id)),
+          connected: (await accounts.accounts(id)).length > 0,
           ...(setupUrl && { setupUrl }),
         };
       }
-      if (spec && 'oauth' in spec) {
-        // It cannot be started before someone has signed in.
+      const isWeb = typeof manifest.entry !== 'string' && 'url' in manifest.entry.mcp;
+      if (spec && ('oauth' in spec || isWeb)) {
+        // It lets nobody in before someone has signed in.
         server.tools = Object.keys(manifest.tools ?? {}).map((name) => ({
           name,
           description: '',
@@ -180,61 +178,36 @@ export class Connections {
   /** Whether an account is connected. Unlike the list, this starts nothing. */
   async signedIn(scope: Scope, pluginId: string): Promise<boolean> {
     const workspaceId = this.person(scope);
-    const kept = await this.options.secrets.names({ workspaceId, pluginId });
-    return kept.some((name) => name.startsWith(signInName('')));
+    return (await this.accounts(workspaceId).accounts(pluginId)).length > 0;
   }
 
   /**
    * What the core takes a tool to do. A tool's own word is only a claim. One that came with
    * The product asks a person unless a rule covers it. For one the owner added, the owner says.
    */
-  async effect(pluginId: string, tool: string): Promise<Effect> {
+  async effect(pluginId: string, tool: string, input?: Json): Promise<Effect> {
     const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
-    const facts = found?.bundled ? found.manifest.tools?.[tool] : undefined;
-    if (facts) return facts.effect;
+    const facts = this.facts(pluginId, tool);
+    if (facts) return input === undefined ? facts.effect : effectOf(facts, input);
     // Claiming to be added by the owner can only make a package's tools stricter.
     if (found?.manifest.author.name !== addedBy) return 'run';
     return (await this.said(pluginId))[tool] ?? 'erase';
   }
 
   untrusted(pluginId: string, tool: string): boolean {
-    const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
-    return found?.bundled === true && found.manifest.tools?.[tool]?.untrusted === true;
+    return this.facts(pluginId, tool)?.untrusted === true;
   }
 
   /** Who a call goes to, as far as its arguments say. A rule can be kept to these. */
   targets(pluginId: string, tool: string, input: unknown): Record<string, string[]> {
+    return targets(this.facts(pluginId, tool), input);
+  }
+
+  /** Only a package that came with the product is believed. */
+  private facts(pluginId: string, tool: string): ToolFacts | undefined {
     const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
-    const spec = found?.bundled ? found.manifest.tools?.[tool]?.recipients : undefined;
-    if (!spec) return {};
-    const given = (typeof input === 'object' && input !== null ? input : {}) as Record<
-      string,
-      unknown
-    >;
-    const set = (name: string) => {
-      const value = given[name];
-      return Array.isArray(value) ? value.length > 0 : Boolean(value);
-    };
-    const recipient = [
-      ...new Set(
-        spec.from
-          .flatMap((name) => [given[name]].flat())
-          .filter((value) => typeof value === 'string' && value !== '')
-          .map((value) => (value as string).trim().toLowerCase()),
-      ),
-    ].sort();
-    const chosenByTool =
-      (spec.needs ?? []).some((name) => !set(name)) || (spec.unless ?? []).some(set);
-    if (!chosenByTool) return recipient.length > 0 ? { recipient } : {};
-    // Who else gets it is not known, so no rule about people can cover it. Those named are
-    // still listed, for rules that refuse them.
-    const message = (spec.other ?? [])
-      .map((name) => given[name])
-      .filter((value) => typeof value === 'string') as string[];
-    return {
-      ...(recipient.length > 0 && { recipient }),
-      message: message.length > 0 ? message : ['unknown'],
-    };
+    const tools = found?.bundled ? found.manifest.tools : undefined;
+    return tools && Object.hasOwn(tools, tool) ? tools[tool] : undefined;
   }
 
   async setEffect(scope: Scope, id: string, tool: string, effect: ToolEffect): Promise<void> {
@@ -255,44 +228,12 @@ export class Connections {
 
   /** Keeps an account's keys, encrypted. A gateway refers to them by the id given back. */
   async signIn(scope: Scope, pluginId: string, values: Record<string, string>): Promise<Id> {
-    const workspaceId = this.person(scope);
-    const signInId = randomUUID();
-    await this.options.secrets.set(
-      { workspaceId, pluginId, name: signInName(signInId) },
-      JSON.stringify(values),
-    );
-    return signInId;
+    return plainly(this.accounts(this.person(scope)).add(pluginId, values));
   }
 
   /** Takes the key file the owner made with the provider. */
   async setClient(scope: Scope, pluginId: string, file: string): Promise<void> {
-    const workspaceId = this.person(scope);
-    this.spec(pluginId);
-    let found:
-      { client_id?: unknown; client_secret?: unknown; redirect_uris?: unknown } | undefined;
-    let web = false;
-    try {
-      const read = JSON.parse(file) as { installed?: typeof found; web?: typeof found };
-      found = read.installed ?? read.web;
-      web = read.installed === undefined;
-    } catch {
-      found = undefined;
-    }
-    if (typeof found?.client_id !== 'string' || typeof found.client_secret !== 'string') {
-      throw new PluginFailure('invalid', 'That is not the key file. It is a small .json file.');
-    }
-    // One for a website works only if its owner listed this very address with the provider.
-    if (web && !JSON.stringify(found.redirect_uris ?? []).includes('/api/oauth/callback"')) {
-      throw new PluginFailure(
-        'invalid',
-        'That key is for a website, so signing in with it would fail. Make one of the type "Desktop app".',
-      );
-    }
-    const client: Client = { id: found.client_id, secret: found.client_secret };
-    await this.options.secrets.set(
-      { workspaceId, pluginId, name: clientName },
-      JSON.stringify(client),
-    );
+    await plainly(this.accounts(this.person(scope)).setClient(pluginId, file, callback));
   }
 
   /**
@@ -305,86 +246,39 @@ export class Connections {
     redirectUri: string,
     gatewayId?: Id,
   ): Promise<string> {
-    this.person(scope);
-    const spec = this.spec(pluginId);
-    const client = await this.client(scope.workspaceId, pluginId);
-    const state = randomBytes(24).toString('base64url');
-    const verifier = randomBytes(48).toString('base64url');
+    const accounts = this.accounts(this.person(scope));
+    const { url, state } = await plainly(accounts.start(pluginId, redirectUri));
     for (const [key, { until }] of this.pending) {
       if (until < Date.now()) this.pending.delete(key);
     }
     this.pending.set(state, {
       scope,
-      pluginId,
-      verifier,
-      redirectUri,
       ...(gatewayId !== undefined && { gatewayId }),
       until: Date.now() + signInTime,
     });
-    const url = new URL(spec.authorizeUrl);
-    const query = {
-      ...spec.params,
-      client_id: client.id,
-      redirect_uri: redirectUri,
-      response_type: 'code',
-      scope: spec.scopes.join(' '),
-      state,
-      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-      code_challenge_method: 'S256',
-    };
-    for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
-    return url.href;
+    return url;
   }
 
   /**
    * The provider's answer. Only a sign-in that a person started here is accepted, and only once.
    * The account goes into its gateway, which is made if there is none.
    */
-  async finish(state: string, code: string): Promise<void> {
+  async finish(state: string, code: string, iss?: string): Promise<void> {
     const pending = this.pending.get(state);
     this.pending.delete(state);
-    if (!pending || pending.until < Date.now()) {
+    if (!pending) {
       throw new PluginFailure('not_allowed', 'This sign-in ran out. Start it again.');
     }
-    const { scope, pluginId, verifier, redirectUri, gatewayId } = pending;
-    const spec = this.spec(pluginId);
-    const client = await this.client(scope.workspaceId, pluginId);
-    const answer = await this.token(spec.tokenUrl, client, {
-      grant_type: 'authorization_code',
-      code,
-      code_verifier: verifier,
-      redirect_uri: redirectUri,
-    });
-    if (!answer.refresh_token) {
-      throw new PluginFailure('failed', 'The sign-in did not allow the connection to stay.');
-    }
-    const tokens: Tokens = {
-      oauth: {
-        refresh: answer.refresh_token,
-        access: answer.access_token,
-        expires: Date.now() + answer.expires_in * 1000,
-      },
-    };
-    const signInId = randomUUID();
-    await this.options.secrets.set(
-      { workspaceId: scope.workspaceId, pluginId, name: signInName(signInId) },
-      JSON.stringify(tokens),
-    );
-
-    await this.link(scope, pluginId, signInId, gatewayId);
+    const { scope, gatewayId } = pending;
+    const accounts = this.accounts(scope.workspaceId);
+    const { serviceId, accountId } = await plainly(accounts.finish(state, code, iss));
+    await this.link(scope, serviceId, accountId, gatewayId);
     await this.tidy(scope);
   }
 
   /** For a server that takes a key the person pastes. Every gateway with its tools gets it. */
   async setKey(scope: Scope, pluginId: string, value: string): Promise<void> {
-    this.person(scope);
-    const spec = this.options.packages.find(
-      ({ manifest, bundled }) => bundled && manifest.id === pluginId,
-    )?.manifest.signIn;
-    if (!spec || !('key' in spec)) {
-      throw new PluginFailure('not_found', 'This server does not take a key.');
-    }
-    const signInId = await this.signIn(scope, pluginId, { [spec.key.name]: value.trim() });
+    const signInId = await plainly(this.accounts(this.person(scope)).addKey(pluginId, value));
     await this.link(scope, pluginId, signInId);
     await this.tidy(scope);
   }
@@ -423,95 +317,38 @@ export class Connections {
 
   /** Forgets the accounts that no gateway uses any more. */
   async tidy(scope: Scope): Promise<void> {
-    const workspaceId = this.person(scope);
-    const { packages, plugins, secrets } = this.options;
-    const listed = await (await plugins().use('gateways')).list(scope);
-    const used = new Set(
-      listed.flatMap(({ tools }) => tools.map(({ signInId }) => signInName(signInId ?? ''))),
-    );
-    for (const { manifest } of packages) {
+    const accounts = this.accounts(this.person(scope));
+    const listed = await (await this.options.plugins().use('gateways')).list(scope);
+    const used = new Set(listed.flatMap(({ tools }) => tools.map(({ signInId }) => signInId)));
+    for (const { manifest } of this.options.packages) {
       if (manifest.type !== 'tools') continue;
-      const pluginId = manifest.id;
-      const kept = (await secrets.names({ workspaceId, pluginId })).filter((name) =>
-        name.startsWith(signInName('')),
-      );
-      const last = !kept.some((name) => used.has(name));
-      const revokeUrl = manifestSignIn(packages, pluginId)?.revokeUrl;
-      for (const name of kept) {
-        if (used.has(name)) continue;
-        // Revoking one sign-in ends every other one to the same account, so only the last is.
-        if (last && revokeUrl) {
-          const saved = await secrets.get({ workspaceId, pluginId, name });
-          const token = saved && (JSON.parse(saved) as Partial<Tokens>).oauth?.refresh;
-          const body = token && new URLSearchParams({ token });
-          // Forgotten here even if the provider cannot be reached.
-          if (body) await fetch(revokeUrl, { method: 'POST', body }).catch(() => undefined);
-        }
-        await secrets.delete({ workspaceId, pluginId, name });
+      for (const accountId of await accounts.accounts(manifest.id)) {
+        if (!used.has(accountId)) await plainly(accounts.forget(manifest.id, accountId));
       }
     }
   }
 
-  private spec(pluginId: string) {
-    const spec = manifestSignIn(this.options.packages, pluginId);
-    if (!spec) throw new PluginFailure('not_found', 'There is nothing to sign in to.');
-    return spec;
+  /**
+   * For starting a copy of a server with one account. With `renew`, what it got last was refused.
+   */
+  async keys(pluginId: string, signInId: Id, renew = false): Promise<Record<string, string>> {
+    return plainly(this.accounts('home').credentials(pluginId, signInId, renew));
   }
 
-  private async client(workspaceId: Id, pluginId: string): Promise<Client> {
-    const saved = await this.options.secrets.get({ workspaceId, pluginId, name: clientName });
-    if (saved === undefined) throw new PluginFailure('invalid', 'Add the key file first.');
-    return JSON.parse(saved) as Client;
-  }
-
-  private async token(url: string, client: Client, fields: Record<string, string>) {
-    const body = new URLSearchParams({
-      ...fields,
-      client_id: client.id,
-      client_secret: client.secret,
-    });
-    const response = await fetch(url, { method: 'POST', body, redirect: 'error' });
-    if (!response.ok) {
-      // What comes back is not shown, because it can repeat what was sent.
-      throw new PluginFailure(
-        response.status < 500 ? 'not_allowed' : 'unavailable',
-        response.status < 500
-          ? 'The account is no longer signed in. Connect it again under Gateways.'
-          : 'The sign-in service cannot be reached. Try again later.',
-      );
-    }
-    return (await response.json()) as {
-      access_token: string;
-      refresh_token?: string;
-      expires_in: number;
+  /** The accounts of one workspace, kept with its other secrets. */
+  private accounts(workspaceId: Id): SignIns {
+    const known = this.signIns.get(workspaceId);
+    if (known) return known;
+    const { secrets, packages } = this.options;
+    const keep: Keep = {
+      get: (pluginId, name) => secrets.get({ workspaceId, pluginId, name }),
+      set: (pluginId, name, value) => secrets.set({ workspaceId, pluginId, name }, value),
+      delete: (pluginId, name) => secrets.delete({ workspaceId, pluginId, name }),
+      names: (pluginId) => secrets.names({ workspaceId, pluginId }),
     };
-  }
-
-  /** For starting a copy of a server with one account. */
-  async keys(pluginId: string, signInId: Id): Promise<Record<string, string>> {
-    const place = { workspaceId: 'home', pluginId, name: signInName(signInId) };
-    const saved = await this.options.secrets.get(place);
-    if (saved === undefined) {
-      throw new PluginFailure('not_found', 'That account is no longer signed in.');
-    }
-    const kept = JSON.parse(saved) as Record<string, string> | Tokens;
-    if (!('oauth' in kept) || typeof kept.oauth !== 'object') {
-      return kept as Record<string, string>;
-    }
-    const { oauth } = kept as Tokens;
-    // A minute early, so that it does not run out on the way.
-    if (oauth.expires < Date.now() + 60_000) {
-      const answer = await this.token(
-        this.spec(pluginId).tokenUrl,
-        await this.client('home', pluginId),
-        { grant_type: 'refresh_token', refresh_token: oauth.refresh },
-      );
-      oauth.access = answer.access_token;
-      oauth.refresh = answer.refresh_token ?? oauth.refresh;
-      oauth.expires = Date.now() + answer.expires_in * 1000;
-      await this.options.secrets.set(place, JSON.stringify(kept));
-    }
-    return { Authorization: `Bearer ${oauth.access}` };
+    const made = new SignIns({ keep, services: () => packages.flatMap(asService) });
+    this.signIns.set(workspaceId, made);
+    return made;
   }
 
   private person(scope: Scope): Id {
@@ -527,8 +364,14 @@ export class Connections {
 const byOwner = ({ manifest, bundled }: PluginPackage) =>
   !bundled && manifest.type === 'tools' && manifest.author.name === addedBy;
 
-function manifestSignIn(packages: PluginPackage[], pluginId: string) {
-  const found = packages.find(({ manifest }) => manifest.id === pluginId);
-  const spec = found?.bundled ? found.manifest.signIn : undefined;
-  return spec && 'oauth' in spec ? spec.oauth : undefined;
+/** How to sign in is believed only from a package that came with the product. */
+function asService({ manifest, bundled }: PluginPackage): Service[] {
+  const { id, name, description, type, entry, signIn } = manifest;
+  if (type !== 'tools' || typeof entry === 'string') return [];
+  return [{ id, name, description, server: entry.mcp, ...(bundled && signIn && { signIn }) }];
 }
+
+const plainly = <T>(work: Promise<T>): Promise<T> =>
+  work.catch((error: unknown) => {
+    throw asPluginFailure(error);
+  });

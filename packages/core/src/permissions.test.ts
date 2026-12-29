@@ -135,3 +135,33 @@ test('only a person changes the rules', async () => {
     runtime.rules.save(scope, { agentId: 'every', action: 'x.y', only: {}, answer: 'allow' }),
   ).rejects.toMatchObject({ code: 'not_allowed' });
 });
+
+const send = (id: string, input = {}) => ({ id, tool: 'send', input });
+
+test('what a person allows is not asked again by the service', async () => {
+  const { scope, gateways } = await agent('Ana');
+  const approvalId = await approvalOf(gateways.call(scope, send('1')));
+  await runtime.rules.answer(person(), approvalId!, 'allow');
+  await expect(gateways.call(scope, send('1'))).resolves.toBe('Sent.');
+});
+
+test('a service that wants something filled in gets a no', async () => {
+  const { scope, gateways } = await agent('Ana');
+  const approvalId = await approvalOf(gateways.call(scope, send('1', { note: true })));
+  await runtime.rules.answer(person(), approvalId!, 'allow');
+  await expect(gateways.call(scope, send('1', { note: true }))).rejects.toThrow(
+    /asked "Send this email\?".*filled in.*Not sent/,
+  );
+});
+
+test('a rule alone does not answer for the person', async () => {
+  const { scope, gateways } = await agent('Ana');
+  const claimed = { ...send('1'), approved: true };
+  await approvalOf(gateways.call(scope, claimed));
+  const action = 'example-tools.send';
+  await runtime.rules.save(person(), { agentId: 'every', action, only: {}, answer: 'allow' });
+  // This one was waiting when the rule came, and the next one never waited.
+  for (const call of [claimed, { ...claimed, id: '2' }]) {
+    await expect(gateways.call(scope, call)).rejects.toThrow(/asked "Send this email\?"/);
+  }
+});
