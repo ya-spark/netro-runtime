@@ -35,19 +35,10 @@ export async function beginning(core: Core, scope: Scope, job: Job): Promise<Mod
     agent.instructions,
     autoRules,
     rules,
-    `Today is ${today}.`,
+    await core.profile(scope),
+    ...(await aboutMemory(core, scope, job)),
   ];
-  parts.push(await core.profile(scope));
 
-  const memory = await core.use('memory').catch(() => undefined);
-  parts.push(...(await aboutMemory(core, scope, job)));
-  // What is about the user is in the profile, all of it.
-  const remembered = memory
-    ? (await memory.recall(scope, asked, 30)).filter((item) => !isAboutYou(item)).slice(0, 10)
-    : [];
-  if (remembered.length > 0) {
-    parts.push(['What you remember:', ...remembered.map(({ text }) => `- ${text}`)].join('\n'));
-  }
   if (agent.skillIds.length > 0) {
     for (const skill of await agents.skills(scope)) {
       if (!agent.skillIds.includes(skill.id)) continue;
@@ -59,12 +50,28 @@ export async function beginning(core: Core, scope: Scope, job: Job): Promise<Mod
     }
   }
 
+  // All before this is the same from one job to the next, so a provider can keep it ready.
+  const steady = parts.filter(Boolean).join('\n\n');
+
+  const now = [`Today is ${today}.`];
+  const memory = await core.use('memory').catch(() => undefined);
+  // What is about the user is in the profile, all of it.
+  const remembered = memory
+    ? (await memory.recall(scope, asked, 30)).filter((item) => !isAboutYou(item)).slice(0, 10)
+    : [];
+  if (remembered.length > 0) {
+    now.push(['What you remember:', ...remembered.map(({ text }) => `- ${text}`)].join('\n'));
+  }
+
   const { recent, older } = split(chat, (await reads(core, scope, agent.model)) * perToken);
   if (older.length > 0) {
     const summary = await summarise(core, scope, job, agent.model, older);
-    parts.push(`The chat before this, in short:\n${summary}`);
+    now.push(`The chat before this, in short:\n${summary}`);
   }
-  return [{ role: 'system', text: parts.filter(Boolean).join('\n\n') }, ...recent];
+  return [
+    { role: 'system', text: [steady, ...now].join('\n\n'), steady: steady.length },
+    ...recent,
+  ];
 }
 
 async function history(core: Core, scope: Scope, job: Job) {
@@ -84,7 +91,8 @@ async function history(core: Core, scope: Scope, job: Job) {
 
 type Model = { pluginId: string; model: string };
 
-async function reads(core: Core, scope: Scope, { pluginId, model }: Model): Promise<number> {
+/** How many tokens a model can read. */
+export async function reads(core: Core, scope: Scope, { pluginId, model }: Model): Promise<number> {
   const models = await core.use('models', pluginId);
   const listed = await models.list(scope).catch(() => []);
   return listed.find(({ id }) => id === model)?.contextTokens ?? 32_000;

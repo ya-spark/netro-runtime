@@ -17,15 +17,18 @@ import {
   actions,
   ask,
   denied,
+  resultText,
   type Run,
+  shortened,
   unfinished,
   type Wait,
 } from '@netro-runtime/plugin-sdk/agent';
 
 export const State = Annotation.Root({
   /** Everything the model has been told and has said. */
-  messages: Annotation<ModelMessage[]>({
-    reducer: (before, added) => before.concat(added),
+  messages: Annotation<ModelMessage[], ModelMessage[] | { all: ModelMessage[] }>({
+    // `all` takes the place of what was there.
+    reducer: (before, added) => (Array.isArray(added) ? before.concat(added) : added.all),
     default: () => [],
   }),
   /** How often the model has been asked. */
@@ -48,9 +51,15 @@ export function graph(run: Run, checkpointer: BaseCheckpointSaver) {
       interrupt<Wait>({ steps });
       limit = steps + run.maxSteps;
     }
-    const said = await ask(run, messages);
-    const more = said.toolCalls?.length ? undefined : await unfinished(run, messages, said);
-    return { messages: more ? [said, more] : [said], steps: steps + 1, allowed: limit };
+    const told = await shortened(run, messages);
+    const said = await ask(run, told);
+    const more = said.toolCalls?.length ? undefined : await unfinished(run, told, said);
+    const added = more ? [said, more] : [said];
+    return {
+      messages: told === messages ? added : { all: [...told, ...added] },
+      steps: steps + 1,
+      allowed: limit,
+    };
   }
 
   async function act({ request }: { request: ModelToolCall }) {
@@ -67,7 +76,7 @@ export function graph(run: Run, checkpointer: BaseCheckpointSaver) {
     tell({ type: 'tool', id: request.id, action: request.name, reason: '', result });
     const message: ModelMessage = {
       role: 'tool',
-      text: JSON.stringify(result),
+      text: await resultText(run, result),
       toolCallId: request.id,
     };
     return { messages: [message] };

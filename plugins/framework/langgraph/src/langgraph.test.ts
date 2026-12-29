@@ -370,3 +370,76 @@ test('is not sent back while something waits for the user', async () => {
   expect(checked).toBe(0);
   await test.stop();
 });
+
+const shortens = (messages: ModelMessage[]) =>
+  messages.at(-1)!.text.startsWith('This is an automatic request');
+
+test('takes out the steps of a long job, and finishes it from the record', async () => {
+  let records = 0;
+  const did: string[] = [];
+  const test = await setup({
+    contextTokens: 10_000,
+    tools: [{ name: 'look' }],
+    call: async (_scope, { id }) => {
+      did.push(id);
+      return { page: `${did.length} ${'x'.repeat(5000)}` };
+    },
+    answer: (messages) => {
+      if (checks(messages)) return 'DONE';
+      if (shortens(messages)) return `Record ${++records}: ${did.length} pages read.`;
+      return did.length < 12 ? ['look'] : 'All read';
+    },
+  });
+  const job = await ask(test, '1', { text: 'Read twelve pages' });
+  await becomes(test.framework, job, 'done');
+  expect(did).toHaveLength(12);
+  expect(new Set(did).size).toBe(12);
+  expect(records).toBeGreaterThan(1);
+  const asked = test.seen.filter((messages) => !checks(messages));
+  for (const messages of asked) {
+    expect(messages.map(({ text }) => text).join('').length).toBeLessThan(30_000);
+    expect(messages[1]).toMatchObject({ role: 'user', text: 'Read twelve pages' });
+    // No result without its call, and no call without its result.
+    const calls = messages.flatMap(({ toolCalls = [] }) => toolCalls.map(({ id }) => id));
+    expect(messages.flatMap(({ toolCallId }) => toolCallId ?? [])).toEqual(calls);
+  }
+  const after = asked[asked.findIndex(shortens) + 1]!;
+  expect(after).toHaveLength(3);
+  expect(after[2]!.text).toContain('Record 1:');
+  const { items } = await test.core.chats.messages(job.scope, '1');
+  expect(items.map(({ text }) => text)).toEqual(['Read twelve pages', 'All read']);
+  await test.stop();
+});
+
+test('goes on with a plain list of the steps if the model writes no record', async () => {
+  let looked = 0;
+  const test = await setup({
+    contextTokens: 10_000,
+    tools: [{ name: 'look' }],
+    call: async () => ({ page: `${++looked} ${'x'.repeat(5000)}` }),
+    answer: (messages) => {
+      if (checks(messages)) return 'DONE';
+      if (shortens(messages)) return ['look'];
+      return looked < 6 ? ['look'] : 'All read';
+    },
+  });
+  const job = await ask(test, '1');
+  await becomes(test.framework, job, 'done');
+  expect(looked).toBe(6);
+  expect(test.seen.some((messages) => messages.at(-1)!.text.includes('You used look'))).toBe(true);
+  await test.stop();
+});
+
+test('gives the model only the ends of a very long result', async () => {
+  const test = await setup({
+    tools: [{ name: 'look' }],
+    call: async () => ({ page: `start ${'x'.repeat(200_000)} end` }),
+    answer: (messages) => (messages.at(-1)!.role === 'tool' ? 'Read' : ['look']),
+  });
+  const job = await ask(test, '1');
+  await becomes(test.framework, job, 'done');
+  const result = test.seen.flat().find(({ role }) => role === 'tool')!.text;
+  expect(result.length).toBeLessThan(10_000);
+  expect(result).toMatch(/start x+\n\[\d+ characters were left out here.*\]\nx+ end/);
+  await test.stop();
+});

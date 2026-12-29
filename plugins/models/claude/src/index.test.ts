@@ -65,7 +65,14 @@ function fake() {
           role: 'assistant',
           model: MODEL,
           content: [],
-          usage: { input_tokens: 5, output_tokens: 1 },
+          usage: {
+            input_tokens: 5,
+            output_tokens: 1,
+            ...(body.includes('cache_control') && {
+              cache_read_input_tokens: 100,
+              cache_creation_input_tokens: 20,
+            }),
+          },
         },
       },
       ...block,
@@ -234,4 +241,72 @@ test('shows the thinking when asked, and still answers if the model refuses to',
   // It is asked for only once.
   expect(text(await ask(true))).toBe('Hello there');
   expect(sent).toHaveLength(4);
+});
+
+test('asks Claude to keep what it will read again, and counts that apart', async () => {
+  const server = fake();
+  const { models, scope, ask } = await start(server.request);
+  interface Sent {
+    system: { text: string; cache_control?: object }[];
+    messages: { content: { cache_control?: object }[] }[];
+  }
+  const kept = { type: 'ephemeral' };
+  const system: ModelMessage = { role: 'system', text: 'The same.\n\nToday.', steady: 9 };
+  const call = (id: string) => ({ id, name: 'look', input: {} });
+  const parts = await ask(
+    [
+      system,
+      say,
+      { role: 'assistant', text: '', toolCalls: [call('a')] },
+      { role: 'tool', text: 'one', toolCallId: 'a' },
+      { role: 'assistant', text: '', toolCalls: [call('b')] },
+      { role: 'tool', text: 'two', toolCallId: 'b' },
+    ],
+    [look],
+  );
+  expect(parts.at(-1)).toMatchObject({
+    inputTokens: 125,
+    cacheReadTokens: 100,
+    cacheWriteTokens: 20,
+  });
+  const sent = JSON.parse(server.sent.at(-1)!.body) as Sent;
+  expect(sent.system).toEqual([
+    { type: 'text', text: 'The same.', cache_control: kept },
+    { type: 'text', text: 'Today.', cache_control: kept },
+  ]);
+  const marks = sent.messages.map(({ content }) => content.at(-1)!.cache_control);
+  expect(marks).toEqual([undefined, undefined, kept, undefined, kept]);
+
+  // Nothing is asked again after a single question.
+  await ask([system, say]);
+  expect(server.sent.at(-1)!.body).not.toContain('cache_control');
+  const price = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+  expect((await models.list(scope))[0]!.price).toEqual(price);
+});
+
+test('goes on without its earlier thinking if Claude no longer accepts it', async () => {
+  const server = fake();
+  let refused = 0;
+  const { models, scope } = await start(async (url, init) => {
+    if ((init!.body as string).includes('signed-1')) {
+      refused++;
+      const message = 'messages.1.content.0: `thinking` blocks cannot be used here';
+      const error = { type: 'invalid_request_error', message };
+      return Response.json({ type: 'error', error }, { status: 400 });
+    }
+    return server.request(url, init);
+  });
+  const extra = {
+    reasoning: [{ text: 'Hm', providerOptions: { anthropic: { signature: 'signed-1' } } }],
+  };
+  const messages: ModelMessage[] = [
+    say,
+    { role: 'assistant', text: '', toolCalls: [{ id: 'a', name: 'look', input: {}, extra }] },
+    { role: 'tool', text: 'one', toolCallId: 'a' },
+  ];
+  const request = { model: MODEL, messages, tools: [look], think: true };
+  expect((await Array.fromAsync(models.run(scope, request))).at(-1)).toMatchObject({ type: 'end' });
+  expect(refused).toBe(1);
+  // It still shows its thinking.
+  expect(server.sent.at(-1)!.body).toContain('summarized');
 });
