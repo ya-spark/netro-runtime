@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -176,6 +178,83 @@ test('a service that needs a key shows its tools before it has one', async () =>
   await expect(runtime.connections.keys('guarded', signInId!)).resolves.toEqual({
     Authorization: 'Bearer my-key',
   });
+});
+
+test('a server the owner added says itself where to sign in', async () => {
+  const tokens: Record<string, string>[] = [];
+  let origin = '';
+  const web = createServer((request, response) => {
+    const send = (status: number, body: object) =>
+      response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    let text = '';
+    request.on('data', (part) => (text += part));
+    request.on('end', () => {
+      const at = request.url!;
+      if (at.startsWith('/.well-known/oauth-protected-resource')) {
+        return send(200, { resource: `${origin}/mcp`, authorization_servers: [origin] });
+      }
+      if (at.startsWith('/.well-known/')) {
+        return send(200, {
+          issuer: origin,
+          authorization_endpoint: `${origin}/authorize`,
+          token_endpoint: `${origin}/token`,
+          revocation_endpoint: `${origin}/revoke`,
+          registration_endpoint: `${origin}/register`,
+          response_types_supported: ['code'],
+          code_challenge_methods_supported: ['S256'],
+        });
+      }
+      if (at === '/register') return send(200, { ...JSON.parse(text), client_id: 'app' });
+      if (at === '/token' || at === '/revoke') {
+        tokens.push(Object.fromEntries(new URLSearchParams(text)));
+        return send(200, { access_token: 'short', token_type: 'Bearer', refresh_token: 'long' });
+      }
+      if (request.headers.authorization !== 'Bearer short') return send(401, {});
+      const { id, method } = JSON.parse(text || '{}') as { id?: number; method?: string };
+      if (id === undefined) return response.writeHead(202).end();
+      const results: Record<string, object> = {
+        initialize: {
+          protocolVersion: '2025-06-18',
+          capabilities: { tools: {} },
+          serverInfo: { name: 'notes', version: '1' },
+        },
+        ping: {},
+        'tools/list': { tools: [{ name: 'add_note', inputSchema: { type: 'object' } }] },
+      };
+      const result = results[method!];
+      send(
+        200,
+        result
+          ? { jsonrpc: '2.0', id, result }
+          : { jsonrpc: '2.0', id, error: { code: -32601, message: 'No' } },
+      );
+    });
+  });
+  await new Promise<void>((resolve) => web.listen(0, '127.0.0.1', resolve));
+  origin = `http://127.0.0.1:${(web.address() as AddressInfo).port}`;
+  try {
+    const id = await runtime.connections.add(person(), { name: 'Notes', url: `${origin}/mcp` });
+    const found = async () =>
+      (await runtime.connections.list(person())).find((item) => item.id === id)!;
+    expect(await found()).toMatchObject({
+      problem: expect.stringContaining('sign in'),
+      signIn: { kind: 'ask', connected: false },
+    });
+
+    const back = 'http://127.0.0.1:4310/api/oauth/callback';
+    const url = new URL(await runtime.connections.authorize(person(), id, back));
+    expect(url.href.startsWith(`${origin}/authorize`)).toBe(true);
+    await runtime.connections.finish(url.searchParams.get('state')!, 'code', origin);
+    const after = await found();
+    expect(after.problem).toBeUndefined();
+    expect(after).toMatchObject({ signIn: { connected: true }, tools: [{ name: 'add_note' }] });
+
+    await runtime.connections.remove(person(), id);
+    expect(tokens.at(-1)).toMatchObject({ token: 'long' });
+  } finally {
+    web.closeAllConnections();
+    web.close();
+  }
 });
 
 test('what came from a server can be deleted with it, and nothing else', async () => {

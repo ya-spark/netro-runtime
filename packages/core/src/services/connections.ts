@@ -115,6 +115,9 @@ export class Connections {
       if (tools.length < gateway.tools.length) await gateways.save(scope, { ...gateway, tools });
     }
     await plugins().remove(id);
+    // While it is still known, so that its accounts are also cancelled with the service.
+    const accounts = this.accounts(workspaceId);
+    for (const account of await accounts.accounts(id)) await plainly(accounts.forget(id, account));
     packages.splice(at, 1);
     await rm(join(folder, 'tools', id), { recursive: true, force: true });
     await db.deleteFrom('activations').where('pluginId', '=', id).execute();
@@ -159,8 +162,13 @@ export class Connections {
         found.push(server);
         continue;
       }
+      let account: Id | undefined;
+      if (server.added && isWeb) {
+        [account] = await this.accounts(scope.workspaceId).accounts(id);
+        server.signIn = { kind: 'ask', hasKey: true, connected: account !== undefined };
+      }
       try {
-        const tools: Tools = await this.options.plugins().use('tools', id);
+        const tools: Tools = await this.options.plugins().use('tools', id, account);
         const said = !server.added ? {} : await this.said(id);
         server.tools = (await tools.list()).map(({ name, description }) => ({
           name,
@@ -234,6 +242,14 @@ export class Connections {
   /** Takes the key file the owner made with the provider. */
   async setClient(scope: Scope, pluginId: string, file: string): Promise<void> {
     await plainly(this.accounts(this.person(scope)).setClient(pluginId, file, callback));
+  }
+
+  /**
+   * Takes an app that the owner made with the sign-in service of a server they added, for a
+   * service that does not make one by itself.
+   */
+  async setApp(scope: Scope, pluginId: string, id: string, secret?: string): Promise<void> {
+    await plainly(this.accounts(this.person(scope)).setApp(pluginId, id, secret));
   }
 
   /**
@@ -364,11 +380,16 @@ export class Connections {
 const byOwner = ({ manifest, bundled }: PluginPackage) =>
   !bundled && manifest.type === 'tools' && manifest.author.name === addedBy;
 
-/** How to sign in is believed only from a package that came with the product. */
-function asService({ manifest, bundled }: PluginPackage): Service[] {
-  const { id, name, description, type, entry, signIn } = manifest;
+/**
+ * How to sign in is believed only from a package that came with the product. A server on the web
+ * that the owner added is asked itself.
+ */
+function asService(item: PluginPackage): Service[] {
+  const { id, name, description, type, entry, signIn } = item.manifest;
   if (type !== 'tools' || typeof entry === 'string') return [];
-  return [{ id, name, description, server: entry.mcp, ...(bundled && signIn && { signIn }) }];
+  const service = { id, name, description, server: entry.mcp };
+  if (item.bundled) return [{ ...service, ...(signIn && { signIn }) }];
+  return [{ ...service, ...(byOwner(item) && 'url' in entry.mcp && { signIn: { ask: true } }) }];
 }
 
 const plainly = <T>(work: Promise<T>): Promise<T> =>

@@ -121,7 +121,13 @@ export interface ToolServer {
   tools: { name: string; description: string; effect?: ToolEffect }[];
   problem?: string;
   /** For a server that needs an account. */
-  signIn?: { kind: 'oauth' | 'key'; hasKey: boolean; connected: boolean; setupUrl?: string };
+  signIn?: {
+    /** With "ask", the server says itself where to sign in, and may not need it at all. */
+    kind: 'oauth' | 'key' | 'ask';
+    hasKey: boolean;
+    connected: boolean;
+    setupUrl?: string;
+  };
 }
 
 /**
