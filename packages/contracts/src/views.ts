@@ -1,10 +1,10 @@
 /** What the runtime gives a product to show, where it is not one of the plugins' own types. */
-import type { Id, Json } from './basics.js';
+import type { Id, Json, Time } from './basics.js';
 import type { FileInfo } from './core.js';
 import type { PluginType } from './manifest.js';
 import type { Price } from './models.js';
 import type { PluginState } from './plugin.js';
-import type { JobStatus, Step } from './framework.js';
+import type { Job, JobStatus, Step } from './framework.js';
 import type { Action, Permission } from './safety.js';
 
 export interface PluginForm {
@@ -40,6 +40,20 @@ export interface Costs {
   jobCap: number | null;
   /** Prices the user entered, by "pluginId/model". */
   prices: { [key: string]: Price };
+}
+
+/** A job on the list of an agent. */
+export interface Task {
+  job: Job;
+  status: JobStatus;
+  /** What was asked. */
+  text: string;
+  at: Time;
+  /** How it ended, and what the agent said last. */
+  outcome?: 'done' | 'stopped' | 'failed';
+  result?: string;
+  /** What was done so far, while the agent works on it. */
+  trail?: Trail;
 }
 
 /** One thing an agent did on the way to its answer. */

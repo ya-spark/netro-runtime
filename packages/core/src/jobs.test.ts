@@ -30,18 +30,18 @@ async function packages(path: string): Promise<PluginPackage[]> {
 }
 
 /** The test plugins, with the real agent framework. */
-async function start() {
+async function start(oneAtATime = false) {
   const items = [
     ...(await packages('../test-plugins/good/')).filter((i) => i.manifest.type !== 'framework'),
     ...(await packages('../../../plugins/')).filter((i) => i.manifest.type === 'framework'),
   ];
   await stopRuntime(runtime);
-  runtime = await startRuntime({ folder, packages: items });
+  runtime = await startRuntime({ folder, packages: items, product: { oneAtATime } });
   return runtime;
 }
 
-async function setup() {
-  const bot = await start();
+async function setup(oneAtATime = false) {
+  const bot = await start(oneAtATime);
   const person = () => runtime!.scopes.make({ workspaceId: 'home', userId: 'owner' });
   const gateway = await (
     await bot.plugins.use('gateways')
@@ -151,4 +151,74 @@ test('a chat carries on after changing from LangGraph to Strands and back', asyn
     'You said: on',
     'You said: back',
   ]);
+}, 20_000);
+
+const slowly = `slowly ${'word '.repeat(60)}`;
+
+test('an agent takes one task at a time, in order, and the list survives a restart', async () => {
+  const { person, agentId, becomes, replies } = await setup(true);
+  const send = (text: string) => runtime!.jobs.send(person(), { agentId, text });
+  const texts = async () =>
+    (await runtime!.jobs.list(person(), agentId)).map(({ text, status }) => [text.trim(), status]);
+  const [first, second, third] = [await send(slowly), await send('second'), await send('third')];
+  await becomes(first.id, 'running');
+  expect(await texts()).toEqual([
+    [slowly.trim(), 'running'],
+    ['second', 'queued'],
+    ['third', 'queued'],
+  ]);
+  await runtime!.jobs.move(person(), third.id, second.id);
+  await expect(runtime!.jobs.move(person(), first.id)).rejects.toThrow('have not begun');
+
+  await start(true);
+  expect((await texts()).slice(1)).toEqual([
+    ['third', 'queued'],
+    ['second', 'queued'],
+  ]);
+  const watched: string[] = [];
+  for await (const step of await runtime!.jobs.watch(person(), second.id)) watched.push(step.type);
+  expect(watched).toContain('text');
+  await becomes(second.id, 'done');
+  // The one that was moved up had its turn by then.
+  expect(await runtime!.jobs.status(person(), third.id)).toBe('done');
+  expect(await replies(second.chatId)).toEqual(['You said: second']);
+  await vi.waitFor(async () =>
+    expect((await runtime!.jobs.list(person()))[0]).toMatchObject({
+      outcome: 'done',
+      result: 'You said: third',
+      job: { from: { type: 'person', id: 'owner' } },
+    }),
+  );
+}, 20_000);
+
+test('a task can be taken off the list, and one that waits for a person holds up nothing', async () => {
+  const { person, agentId, echo, becomes } = await setup(true);
+  const send = (text: string) => runtime!.jobs.send(person(), { agentId, text });
+  const asks = await send(`use ${echo}`);
+  await becomes(asks.id, 'waiting');
+  const running = await send(slowly);
+  await becomes(running.id, 'running');
+  const off = await send('never');
+  const gone = await send('its chat is deleted');
+  const last = await send('last');
+  await runtime!.jobs.stop(person(), off.id);
+  expect(await runtime!.jobs.status(person(), off.id)).toBe('stopped');
+  await runtime!.chats.delete(person(), gone.chatId);
+  await runtime!.jobs.stop(person(), running.id);
+  await becomes(last.id, 'done');
+  expect(await runtime!.jobs.status(person(), gone.id)).toBe('stopped');
+  expect(await runtime!.jobs.status(person(), asks.id)).toBe('waiting');
+}, 20_000);
+
+test('Pause everything also holds the list', async () => {
+  const { person, agentId, becomes } = await setup(true);
+  const first = await runtime!.jobs.send(person(), { agentId, text: slowly });
+  const second = await runtime!.jobs.send(person(), { agentId, text: 'second' });
+  await becomes(first.id, 'running');
+  await runtime!.pauseEverything(person(), true);
+  await becomes(first.id, 'paused');
+  await start(true);
+  expect(await runtime!.jobs.status(person(), second.id)).toBe('queued');
+  await runtime!.pauseEverything(person(), false);
+  await becomes(second.id, 'done');
 }, 20_000);
