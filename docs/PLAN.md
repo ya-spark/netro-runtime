@@ -1,15 +1,16 @@
 # Netro runtime plan
 
-Last updated: 29 December 2026. **Draft, to discuss with Yaseen.** No code has moved.
+Last updated: 29 December 2026. Yaseen agreed to start step 1. No code has moved to this repo yet.
 
 ## Agreed
 
 - The runtime gets its own repo, `netro-runtime`. Netro Assistant, Netro Agents and Netro Code share it.
 - The agent framework is the user's choice, starting with LangGraph. Netroflow comes later, and nothing depends on it.
 - `netrobot` has priority 1 and `netro-code` priority 2. `netro-gateway` grows alongside both.
-- No code moves until Yaseen has seen this plan.
+- Step 1 is under way inside `netrobot`. Yaseen is asked again before step 2, when code moves.
+- Netro Code stays private, and building it starts after the shared runtime is ready.
 
-Everything below is a proposal.
+The rest is a proposal, corrected with what step 1 showed.
 
 ## In short
 
@@ -27,7 +28,7 @@ Today "runtime" means the LangGraph or Strands plugin. From here on:
 | **Runtime** | Everything in this repo |
 | **Agent framework** | LangGraph, Strands, or later Netroflow. A plugin in the runtime |
 
-The plugin type `runtime` in the code is renamed to `framework` at the same time.
+Step 1 renames the plugin type `runtime` in the code to `framework`.
 
 ## How it fits together
 
@@ -50,7 +51,7 @@ Checked in the `netrobot` code on 29 December 2026.
 
 | Part of `netrobot` | Moves to `netro-runtime` | Stays in `netrobot` |
 | --- | --- | --- |
-| `packages/contracts` | All interfaces | `api.ts`, which is what the server sends to the web app |
+| `packages/contracts` | All interfaces, and `views.ts`: the 16 types from `api.ts` that the runtime itself uses | The rest of `api.ts`, which is what the server sends to the web app |
 | `packages/plugin-sdk` | All of it: the agent helpers, model helpers and test kits | Nothing |
 | `packages/core`, base | Plugin loader, separate plugin processes, replacing and recovering plugins, database, encrypted keys, activity log, backups | The recovery page |
 | `packages/core/src/services` | Jobs, steps (`trails`), gate, permission rules, pause, chats, files in chats, costs, memories, learning from chats, skills, agent scopes, settings, sign-ins to services, events, adding plugins | Main assistant, first chat, tips, starter skills, profile, schedules, Telegram and other channels, document libraries, tool packs, default gateway, changes the assistant asks for, web sessions, app updates |
@@ -62,7 +63,7 @@ Checked in the `netrobot` code on 29 December 2026.
 
 In `packages/core`, about 8,000 lines move and 3,800 stay, without tests. Another 900 lines, in `netrobot.ts`, have to be split between the two.
 
-**The line is already close to clean.** Of all the files in `packages/core` that would move, only one imports a file that stays: `rules.ts` needs a name from `documents.ts`. The real knot is `netrobot.ts`, the one class that starts and connects everything.
+**The line was less clean than this plan first said.** It named one file that crossed it: `rules.ts` needs a name from `documents.ts`. That missed 16 types in `api.ts` that the runtime also uses. They are now in `views.ts`, and a check in `netrobot` refuses new crossings. The largest knot was `netrobot.ts`, the one class that started and connected everything.
 
 **Netro Gateway.** Connecting to MCP servers and signing in to services moves here first, because both products need it now. When `netro-gateway` has code, that part goes there, and the runtime keeps only the interface.
 
@@ -72,15 +73,14 @@ All of this happens inside `netrobot`, before anything moves.
 
 1. **One class starts everything.** It is split in two. The runtime's part starts plugins, jobs, chats and permissions. NetroBot's part adds the main assistant, schedules, channels and the rest.
 2. **Places for a product to add its own.** The runtime asks the product for:
-   - its name, for messages such as "NetroBot is paused"
-   - its data folder
+   - its data folder, which has the product's name. Messages no longer name the product
    - which plugin types it needs. Netro Code has no sign-in, so it needs no accounts plugin
    - text for the agent, such as the user's profile or the rules in `AGENTS.md`
    - tools of its own, such as document libraries or code search
-   - stricter limits, such as a mode that only reads
-3. **One database, two owners.** Of the 13 steps that build the tables, 5 are only for NetroBot: web sessions, schedules, channel senders, requested changes and libraries. The product gets its own list of steps, so either side can change its tables without the other.
-4. **Names.** `netrobot.plugin.json` becomes `netro.plugin.json`, and a plugin says which runtime version it works with instead of which NetroBot version.
-5. **Proof.** A small test program with no web app, no sign-in and no main assistant runs one agent, asks for one approval, restarts and finishes. If that works, Netro Code can be built on it.
+   - stricter limits, such as a mode that only reads. This one is not in step 1, and comes with R13
+3. **One database, two owners.** Of the 13 steps that build the tables, 5 are only for NetroBot: web sessions, schedules, channel senders, requested changes and libraries. The product gets its own list of steps, so either side can add a step without the other. Both lists are recorded in the same table of the same database, so data made by today's version keeps working.
+4. **Names.** `netrobot.plugin.json` becomes `netro.plugin.json`, and a plugin says which runtime version it works with instead of which NetroBot version. Plugins and MCP servers that a user added are converted at the next start, and the old file is kept.
+5. **Proof.** A small test program with no web app, no sign-in and no main assistant runs one agent, asks for one approval, restarts and finishes. It is a test in `netrobot`, and runs on LangGraph and on Strands.
 
 ## How the products use it
 
@@ -143,7 +143,7 @@ Step 1 can be stopped after any item, and leaves `netrobot` better either way. B
 
 Each has a suggestion, which is used until Yaseen decides.
 
-1. **Does `netro-runtime` become public, under MIT like `netrobot`?** Suggested: yes, just before step 2. The code that moves is already public under MIT, so this gives nothing new away. Until then the repo stays private.
-2. **When does step 1 start?** Suggested: once Yaseen agrees to this plan, between other work on `netrobot`. Step 2 comes before its first public release.
+1. **Does `netro-runtime` become public, under MIT like `netrobot`?** Suggested: yes, just before step 2. The code that moves is already public under MIT, so this gives nothing new away. MIT also allows use in a private product, which Netro Code is. Until then the repo stays private.
+2. **When does step 2 start?** Suggested: once step 1 is merged and Yaseen agrees, and before the first public release of `netrobot`.
 3. **What are the packages called on npm?** Suggested: `@netro-runtime/core` and so on. On 29 December 2026 that name was not in use on npm, but `@netro` seems to be taken by someone else. Yaseen has to make the npm account.
 4. **Does the user choose the framework for each agent, or one for all?** Suggested: one for all, as now.
