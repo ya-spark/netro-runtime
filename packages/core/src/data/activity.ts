@@ -6,7 +6,7 @@ import {
   type Page,
   PluginFailure,
   type Scope,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import { sql } from 'kysely';
 import type { Database } from './database.js';
 import { getOption, setOption } from './options.js';

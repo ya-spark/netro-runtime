@@ -11,7 +11,7 @@ import {
   PluginFailure,
   type Safety,
   type Scope,
-} from '@netrobot/plugin-sdk';
+} from '@netro-runtime/plugin-sdk';
 
 type Asked = Pick<Action, 'name' | 'effect' | 'targets'>;
 

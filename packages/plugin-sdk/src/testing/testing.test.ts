@@ -1,4 +1,11 @@
-import type { Core, Interfaces, Plugin, PluginType, Framework, Safety } from '@netrobot/contracts';
+import type {
+  Core,
+  Interfaces,
+  Plugin,
+  PluginType,
+  Framework,
+  Safety,
+} from '@netro-runtime/contracts';
 import { expect, test } from 'vitest';
 import { ExampleChatApp, examples } from '../examples/index.js';
 import { type Check, fakeCore, pluginChecks } from './index.js';

@@ -12,8 +12,15 @@ import {
   type Json,
   type ModelMessage,
   type ModelToolCall,
-} from '@netrobot/plugin-sdk';
-import { actions, ask, denied, type Run, unfinished, type Wait } from '@netrobot/plugin-sdk/agent';
+} from '@netro-runtime/plugin-sdk';
+import {
+  actions,
+  ask,
+  denied,
+  type Run,
+  unfinished,
+  type Wait,
+} from '@netro-runtime/plugin-sdk/agent';
 
 export const State = Annotation.Root({
   /** Everything the model has been told and has said. */

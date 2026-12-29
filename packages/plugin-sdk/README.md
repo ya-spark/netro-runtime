@@ -7,7 +7,7 @@ Everything you need to write a Netro plugin. The interfaces are still drafts, an
 Copy the [starter folder](starter), a small memory plugin in one file:
 
 - `netro.plugin.json` says what the plugin is, and what it may do.
-- `index.js` holds the code. It imports only `@netrobot/plugin-sdk`.
+- `index.js` holds the code. It imports only `@netro-runtime/plugin-sdk`.
 - `index.test.js` runs every check that a memory plugin must pass.
 
 There is a [small example of each type](src/examples) too.
@@ -15,7 +15,7 @@ There is a [small example of each type](src/examples) too.
 ## Test your plugin
 
 ```js
-import { pluginChecks } from '@netrobot/plugin-sdk/testing';
+import { pluginChecks } from '@netro-runtime/plugin-sdk/testing';
 import { test } from 'node:test';
 import plugin from './index.js';
 

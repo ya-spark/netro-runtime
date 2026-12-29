@@ -6,7 +6,7 @@ import {
   type Interfaces,
   type Plugin,
   type PluginType,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import { Peer } from './peer.js';
 import { coreHandlers } from './remote-core.js';
 

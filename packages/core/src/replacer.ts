@@ -13,7 +13,7 @@ import {
   type Scope,
   singleTypes,
   toFailure,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { ActivityLog } from './data/activity.js';
 import { backUp } from './data/backup.js';
 import type { Database } from './data/database.js';

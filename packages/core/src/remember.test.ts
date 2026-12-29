@@ -7,8 +7,8 @@ import {
   type NetroRuntime,
   type PluginPackage,
   readPackages,
-} from '@netrobot/core/runtime';
-import type { MemoryItem } from '@netrobot/contracts';
+} from '@netro-runtime/core';
+import type { MemoryItem } from '@netro-runtime/contracts';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 

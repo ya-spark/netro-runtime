@@ -9,7 +9,7 @@ import {
   type Json,
   type PluginType,
   type Scope,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { Peer } from './peer.js';
 
 const parts = {

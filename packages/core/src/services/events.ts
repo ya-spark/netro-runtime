@@ -8,7 +8,7 @@ import {
   type PluginType,
   type Scope,
   toFailure,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { Log } from '../data/log.js';
 import { limited } from '../supervisor.js';
 import type { Scopes } from './scopes.js';

@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { open, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type FileInfo, type Files, type Id, PluginFailure, type Scope } from '@netrobot/contracts';
+import {
+  type FileInfo,
+  type Files,
+  type Id,
+  PluginFailure,
+  type Scope,
+} from '@netro-runtime/contracts';
 import type { Database } from '../data/database.js';
 import type { Scopes } from './scopes.js';
 

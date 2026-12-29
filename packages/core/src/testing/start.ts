@@ -3,7 +3,7 @@ import {
   NetroRuntime,
   type NetroRuntimeOptions,
   productFolder,
-} from '@netrobot/core/runtime';
+} from '@netro-runtime/core';
 
 /** A data folder for a test of the runtime by itself. */
 export const testFolder = (root: string): DataFolder => productFolder('test', root);

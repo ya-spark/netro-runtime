@@ -1,6 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { type Json, type Manifest, type Plugin, PluginFailure } from '@netrobot/contracts';
+import { type Json, type Manifest, type Plugin, PluginFailure } from '@netro-runtime/contracts';
 import { plainEnvironment } from './isolated.js';
 
 type Server = Exclude<Manifest['entry'], string>['mcp'];

@@ -21,7 +21,7 @@ import {
   type Safety,
   type Scope,
   type Tools,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import { ActivityLog } from './data/activity.js';
 import { type Database, openDatabase, type Steps } from './data/database.js';
 import { type DataFolder, prepareFolder } from './data/folder.js';

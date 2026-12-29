@@ -28,7 +28,7 @@ import {
   PluginFailure,
   type Scope,
   type ToolInfo,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import { healthy } from './index.js';
 
 type ProviderOptions = NonNullable<Parameters<typeof streamText>[0]['providerOptions']>;

@@ -1,4 +1,4 @@
-import { type Core, type Id, type Migration, PluginFailure } from '@netrobot/contracts';
+import { type Core, type Id, type Migration, PluginFailure } from '@netro-runtime/contracts';
 import type { Database } from '../data/database.js';
 import type { Scopes } from './scopes.js';
 

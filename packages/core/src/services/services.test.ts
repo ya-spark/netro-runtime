@@ -1,8 +1,8 @@
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Json, Manifest, Migration, Query, Scope, Store } from '@netrobot/contracts';
-import { fakeCore } from '@netrobot/plugin-sdk/testing';
+import type { Json, Manifest, Migration, Query, Scope, Store } from '@netro-runtime/contracts';
+import { fakeCore } from '@netro-runtime/plugin-sdk/testing';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { type Database, openDatabase } from '../data/database.js';
 import { type DataFolder, prepareFolder, productFolder } from '../data/folder.js';

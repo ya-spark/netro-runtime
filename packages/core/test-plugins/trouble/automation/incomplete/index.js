@@ -1,4 +1,4 @@
-import { definePlugin, healthy } from '@netrobot/plugin-sdk';
+import { definePlugin, healthy } from '@netro-runtime/plugin-sdk';
 
 export default definePlugin('automation', {
   start: async () => ({ ...healthy, list: async () => [] }),

@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Activity } from '@netrobot/contracts';
+import type { Activity } from '@netro-runtime/contracts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ActivityLog } from './activity.js';
 import { type Database, openDatabase } from './database.js';

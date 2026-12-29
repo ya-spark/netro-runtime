@@ -11,7 +11,7 @@ import {
   type Safety,
   type Scope,
   toFailure,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import { z } from 'zod';
 import type { ActivityLog } from '../data/activity.js';
 import type { Database } from '../data/database.js';

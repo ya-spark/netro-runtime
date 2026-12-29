@@ -9,7 +9,7 @@ import {
   PluginFailure,
   type Scope,
   type Skill,
-} from '@netrobot/plugin-sdk';
+} from '@netro-runtime/plugin-sdk';
 import { templates } from './templates.js';
 
 /** One kind of record in the core's store. */

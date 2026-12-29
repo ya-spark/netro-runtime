@@ -1,0 +1,19 @@
+// Makes the packages that a product installs, one file for each. Run after `npm run build`.
+//
+//   npm run packages -- [folder]
+//
+// Without a folder, they go to dist/.
+import { spawnSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const out = resolve(process.env.INIT_CWD ?? root, process.argv[2] ?? resolve(root, 'dist'));
+mkdirSync(out, { recursive: true });
+const { status } = spawnSync(
+  'npm',
+  ['pack', '--workspaces', '--silent', '--pack-destination', out],
+  { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' },
+);
+process.exit(status ?? 1);

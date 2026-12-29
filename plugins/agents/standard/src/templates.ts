@@ -1,4 +1,4 @@
-import type { Template } from '@netrobot/plugin-sdk';
+import type { Template } from '@netro-runtime/plugin-sdk';
 
 const template = (templateId: string, name: string, role: string, lines: string[]): Template => ({
   templateId,

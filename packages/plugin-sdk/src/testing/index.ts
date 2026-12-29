@@ -1,4 +1,4 @@
-import type { Interfaces, Json, PluginType } from '@netrobot/contracts';
+import type { Interfaces, Json, PluginType } from '@netro-runtime/contracts';
 import { exampleTools } from '../examples/tools.js';
 import { agentsKit, automationKit, gatewaysKit, memoryKit } from './data-kits.js';
 import type { FakeCoreOptions } from './fake-core.js';

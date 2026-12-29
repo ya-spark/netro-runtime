@@ -1,4 +1,4 @@
-import { definePlugin } from '@netrobot/plugin-sdk';
+import { definePlugin } from '@netro-runtime/plugin-sdk';
 
 export default definePlugin('automation', {
   start: () => new Promise(() => {}),

@@ -1,6 +1,6 @@
 import { createAmazonBedrock } from '@ai-sdk/amazon-bedrock';
-import { definePlugin, type ModelInfo, PluginFailure, type Scope } from '@netrobot/plugin-sdk';
-import { aiSdkModels, getJson } from '@netrobot/plugin-sdk/ai-sdk';
+import { definePlugin, type ModelInfo, PluginFailure, type Scope } from '@netro-runtime/plugin-sdk';
+import { aiSdkModels, getJson } from '@netro-runtime/plugin-sdk/ai-sdk';
 import { type LanguageModelMiddleware, simulateStreamingMiddleware, wrapLanguageModel } from 'ai';
 import { families, familyOf, withoutPlace } from './families.js';
 

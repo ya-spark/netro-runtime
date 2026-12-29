@@ -1,6 +1,6 @@
 import { appendFileSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Json } from '@netrobot/contracts';
+import type { Json } from '@netro-runtime/contracts';
 
 export type Level = 'info' | 'warn' | 'error';
 export type Log = (level: Level, source: string, message: string, data?: Json) => void;

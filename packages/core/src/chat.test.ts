@@ -2,13 +2,13 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { JobEvent } from '@netrobot/contracts';
+import type { JobEvent } from '@netro-runtime/contracts';
 import {
   type DataFolder,
   type NetroRuntime,
   type PluginPackage,
   readPackages,
-} from '@netrobot/core/runtime';
+} from '@netro-runtime/core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 

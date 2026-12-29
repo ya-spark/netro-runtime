@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { open, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { type Id, PluginFailure } from '@netrobot/contracts';
+import { type Id, PluginFailure } from '@netro-runtime/contracts';
 import type { Database } from './database.js';
 import { Redactor } from './redact.js';
 

@@ -8,7 +8,7 @@ import {
   manifestFile,
   pluginTypes,
   runtimeVersion,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import semver from 'semver';
 import { settingsProblem } from './services/settings.js';
 

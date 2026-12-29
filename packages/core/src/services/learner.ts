@@ -12,7 +12,7 @@ import {
   PluginFailure,
   type Scope,
   toFailure,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { Database } from '../data/database.js';
 import type { Log } from '../data/log.js';
 import { getOption, setOption } from '../data/options.js';

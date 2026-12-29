@@ -12,7 +12,7 @@ import {
   type Job,
   type Scope,
   singleTypes,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { Database } from '../data/database.js';
 import type { DataFolder } from '../data/folder.js';
 import { everywhere, setOption } from '../data/options.js';

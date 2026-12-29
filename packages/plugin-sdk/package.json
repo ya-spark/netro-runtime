@@ -1,6 +1,6 @@
 {
-  "name": "@netrobot/plugin-sdk",
-  "version": "0.0.0",
+  "name": "@netro-runtime/plugin-sdk",
+  "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -12,8 +12,14 @@
     "./web": "./dist/web.js",
     "./agent": "./dist/agent/index.js"
   },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "!dist/**/*.test.*",
+    "starter"
+  ],
   "dependencies": {
-    "@netrobot/contracts": "0.0.0"
+    "@netro-runtime/contracts": "0.1.0"
   },
   "peerDependencies": {
     "ai": "^7.0.0"

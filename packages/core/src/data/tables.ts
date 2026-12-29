@@ -1,4 +1,4 @@
-import type { Activity, Chat, FileInfo, Id, Job, Message, Time } from '@netrobot/contracts';
+import type { Activity, Chat, FileInfo, Id, Job, Message, Time } from '@netro-runtime/contracts';
 import type { Generated } from 'kysely';
 
 /**

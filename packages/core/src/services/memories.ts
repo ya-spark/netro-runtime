@@ -12,7 +12,7 @@ import {
   PluginFailure,
   type Scope,
   sharedMemory,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { Database } from '../data/database.js';
 import { getOption, setOption } from '../data/options.js';
 import type { Plugins } from '../plugins.js';

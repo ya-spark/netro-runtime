@@ -1,6 +1,6 @@
 # Queue
 
-**Step 1 is done, inside `netrobot`.** The code is copied here, and the repo stays private for now, so R08 and R09 wait. The [plan](docs/PLAN.md) has the reasons.
+**Steps 1 and 2 are done.** `netrobot` uses the runtime from here. Only publishing on npm (R08) waits, until the repo is public. The [plan](docs/PLAN.md) has the reasons.
 
 The work for the runtime, in order. Take the first queued item whose needs are done. Specs are written once the [open choices](docs/PLAN.md#still-open) are settled.
 
@@ -27,13 +27,13 @@ The runtime starts without NetroBot, while all the code is still in one repo.
 | Item | What it adds | Repo | Needs | Status |
 | --- | --- | --- | --- | --- |
 | R06 Repo ready | Checks on Windows and Linux, and the licence. Before it is public: checks on Mac, and pages on security and contributing | netro-runtime | R05 | Checks done. Public later |
-| R07 Move the code | The packages and plugins, with their history and tests, and a script for later changes in `netrobot` | netro-runtime | R05 | Done |
-| R08 Packages | Published on npm with one version number, after the tests of `netrobot` pass with them | netro-runtime | R06 public, open choice 2 | Queued |
-| R09 NetroBot uses them | The moved code is removed, and the installer, Docker image and plugin search work with packages | netrobot | R08 | Queued |
+| R07 Move the code | The packages and plugins, with their history and tests | netro-runtime | R05 | Done |
+| R08 Packages | Published on npm with one version number, after the tests of `netrobot` pass with them | netro-runtime | R06 public, open choice 2 | Packages made. npm later |
+| R09 NetroBot uses them | The moved code is removed, and the installer, Docker image and plugin search work with packages | netrobot | R07 | Done |
 
 ## 3. Build for both products
 
-Netro Code can be built on it. NetroBot gets the same once it uses the packages (R09).
+Netro Code can be built on it. NetroBot gets the same with the next update of its packages.
 
 | Item | What it adds | Repo | Needs | Status |
 | --- | --- | --- | --- | --- |

@@ -1,5 +1,5 @@
 // A small memory plugin to copy and change. It imports only the SDK.
-import { definePlugin, healthy, memoryOf, PluginFailure } from '@netrobot/plugin-sdk';
+import { definePlugin, healthy, memoryOf, PluginFailure } from '@netro-runtime/plugin-sdk';
 
 const collection = 'memories';
 

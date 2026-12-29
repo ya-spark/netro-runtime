@@ -12,7 +12,7 @@ import {
   type Scope,
   type ToolInfo,
   usualMemory,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { Core } from '../index.js';
 import type { Run } from './tools.js';
 

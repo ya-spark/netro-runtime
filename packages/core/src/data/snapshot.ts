@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { PluginFailure } from '@netrobot/contracts';
+import { PluginFailure } from '@netro-runtime/contracts';
 import { unzipSync, zipSync } from 'fflate';
 import { sql } from 'kysely';
 import { connect, type Database } from './database.js';

@@ -6,7 +6,7 @@ import {
   type Framework,
   type Scope,
   type Step,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import { healthy } from '../index.js';
 import { exampleModels } from '../examples/models.js';
 import type { FakeCore, FakeCoreOptions } from './fake-core.js';

@@ -1,4 +1,4 @@
-import type { Id } from '@netrobot/contracts';
+import type { Id } from '@netro-runtime/contracts';
 import type { Database } from '../data/database.js';
 import { setOption } from '../data/options.js';
 

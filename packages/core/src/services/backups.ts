@@ -4,7 +4,7 @@ import {
   type Backups as View,
   PluginFailure,
   type Scope,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { ActivityLog } from '../data/activity.js';
 import type { Database } from '../data/database.js';
 import type { DataFolder } from '../data/folder.js';

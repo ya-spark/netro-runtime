@@ -1,6 +1,6 @@
-import { fakeCore, pluginChecks } from '@netrobot/plugin-sdk/testing';
+import { fakeCore, pluginChecks } from '@netro-runtime/plugin-sdk/testing';
 import { expect, test } from 'vitest';
-import { examples } from '@netrobot/plugin-sdk/examples';
+import { examples } from '@netro-runtime/plugin-sdk/examples';
 import builtin from './index.js';
 
 for (const { name, run } of pluginChecks('memory', { plugin: () => builtin })) test(name, run);

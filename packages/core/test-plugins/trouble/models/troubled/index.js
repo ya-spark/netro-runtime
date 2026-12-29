@@ -1,4 +1,4 @@
-import { definePlugin, healthy } from '@netrobot/plugin-sdk';
+import { definePlugin, healthy } from '@netro-runtime/plugin-sdk';
 
 /** What it does depends on the model it is asked for. */
 export default definePlugin('models', {

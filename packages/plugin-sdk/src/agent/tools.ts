@@ -10,7 +10,7 @@ import {
   type Scope,
   type Step,
   type ToolInfo,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { Core } from '../index.js';
 import { memoryTools, useMemory } from './memory.js';
 

@@ -4,7 +4,7 @@ import {
   type ModelMessage,
   PluginFailure,
   type Scope,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { Core } from '../index.js';
 import { autoRules } from './auto.js';
 import { aboutMemory } from './memory.js';

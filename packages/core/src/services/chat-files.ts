@@ -7,7 +7,7 @@ import {
   type Scope,
   type ToolCall,
   type ToolInfo,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type { ActivityLog } from '../data/activity.js';
 import type { Database } from '../data/database.js';
 import type { PluginFiles } from './files.js';

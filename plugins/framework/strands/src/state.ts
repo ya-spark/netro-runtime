@@ -1,5 +1,5 @@
-import type { ModelMessage } from '@netrobot/plugin-sdk';
-import type { Run } from '@netrobot/plugin-sdk/agent';
+import type { ModelMessage } from '@netro-runtime/plugin-sdk';
+import type { Run } from '@netro-runtime/plugin-sdk/agent';
 
 /**
  * Where a job is, kept in the product's own storage. Strands keeps what it does in memory, so this

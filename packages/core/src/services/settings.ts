@@ -1,4 +1,4 @@
-import { type Json, type Manifest, PluginFailure, type Scope } from '@netrobot/contracts';
+import { type Json, type Manifest, PluginFailure, type Scope } from '@netro-runtime/contracts';
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import type { Database } from '../data/database.js';
 import type { Secrets } from '../data/secrets.js';

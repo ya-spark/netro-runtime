@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Action, PluginFailure, type Safety, type Scope } from '@netrobot/contracts';
+import { type Action, PluginFailure, type Safety, type Scope } from '@netro-runtime/contracts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ActivityLog } from '../data/activity.js';
 import { type Database, openDatabase } from '../data/database.js';
