@@ -27,10 +27,23 @@ const prices: Record<string, [number, number]> = {
   'claude-haiku-4-5': [1, 5],
 };
 
+/** What it costs to read what Claude had kept, as a part of the price of reading it anew. */
+function kept(id: string): number {
+  if (/^claude-(fable|mythos)-5-[12]/.test(id)) return 0.025;
+  if (/^claude-(opus|sonnet)-5-[56]/.test(id)) return 0.05;
+  return 0.1;
+}
+
+const round = (dollars: number) => Math.round(dollars * 1e6) / 1e6;
+
 /** Nothing for a model that is not in the list, so that a price is never guessed. */
 function priceOf(id: string) {
   const found = prices[id.replace(/-\d{8}$/, '')];
-  return found && { price: { input: found[0], output: found[1] } };
+  if (!found) return;
+  const [input, output] = found;
+  const cacheRead = round(input * kept(id));
+  // Keeping it for five minutes costs a quarter more.
+  return { price: { input, output, cacheRead, cacheWrite: round(input * 1.25) } };
 }
 
 interface Listed {
@@ -70,6 +83,7 @@ export function claude(request: typeof fetch = (...args) => fetch(...args)) {
           return {
             model: provider(model),
             maxTokens: 32_000,
+            keepUpTo: { anthropic: { cacheControl: { type: 'ephemeral' } } },
             // These think anyway, and keep it to themselves unless asked. Older ones would only
             // begin to think, and cost more.
             ...(/^claude-[a-z]+-[5-9]/.test(model) && {

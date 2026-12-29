@@ -12,6 +12,7 @@ import {
   type ToolInfo,
 } from '@netro-runtime/contracts';
 import type { Core } from '../index.js';
+import { resultText } from './long.js';
 import { memoryTools, useMemory } from './memory.js';
 
 /** What an engine is given to work on one job. */
@@ -46,7 +47,7 @@ export function actions(run: Run) {
     const models = await core.use('models', agent!.model!.pluginId);
     const messages: ModelMessage[] = [
       { role: 'system', text: readerRules },
-      { role: 'user', text: JSON.stringify(result) },
+      { role: 'user', text: await resultText(run, result) },
     ];
     let report = '';
     const request = { model: agent!.model!.model, messages, tools: [] };
@@ -143,5 +144,5 @@ export async function ask(run: Run, messages: ModelMessage[]): Promise<ModelMess
   return { role: 'assistant', text, toolCalls };
 }
 
-export const denied = { error: 'The user said no.' };
+export { denied } from './marks.js';
 export const notDone = 'Not done, because the user sent a new message.';

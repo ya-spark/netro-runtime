@@ -89,6 +89,9 @@ export function bedrock(request: typeof fetch = (...args) => fetch(...args)) {
               ? wrapLanguageModel({ model, middleware: toolsInOnePiece })
               : model,
             ...(family?.maxTokens && { maxTokens: family.maxTokens }),
+            ...(family?.keeps && {
+              keepUpTo: { amazonBedrock: { cachePoint: { type: 'default' } } },
+            }),
             // These think anyway, and keep it to themselves unless asked.
             ...(family?.thinks?.(withoutPlace(id)) && {
               showThinking: {

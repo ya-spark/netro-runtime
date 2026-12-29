@@ -46,6 +46,7 @@ import { Learner } from './services/learner.js';
 import { Library } from './services/library.js';
 import { Memories } from './services/memories.js';
 import { Pause } from './services/pause.js';
+import { Projects } from './services/projects.js';
 import { Rules } from './services/rules.js';
 import { Scopes } from './services/scopes.js';
 import { Settings } from './services/settings.js';
@@ -73,6 +74,18 @@ export interface Product {
   toolWords?(id: string, tool: string): string | undefined;
   /** The names of document libraries, for the words of a rule. */
   libraries?(scope: Scope, ids: Id[]): Promise<string[]>;
+  /**
+   * Why an action may not be done now, or nothing if it may, such as in a mode that only reads.
+   * It can only make things stricter: no permission rule and no approval gets past it. Asked at
+   * each action, so a change counts from the next one.
+   */
+  forbid?(about: {
+    scope: Scope;
+    action: Action;
+    /** Where the job is, if the action is part of one. */
+    chatId?: Id;
+    projectId?: Id;
+  }): Promise<string | undefined>;
   /** What an agent may ask to change. Without it, every change is refused. */
   manage?: Pick<Manage, 'change' | 'pass'>;
   /**
@@ -113,6 +126,8 @@ export class NetroRuntime {
   /** Which memories there are, and who uses them. */
   readonly memories: Memories;
   readonly chats: CoreChats;
+  /** What belongs together, such as the chats and the memory of one piece of work. */
+  readonly projects: Projects;
   readonly jobs: Jobs;
   /** The files the user adds. */
   readonly files: PluginFiles;
@@ -158,7 +173,15 @@ export class NetroRuntime {
       fileOf: (workspaceId, callId) => this.chatFiles.byCall(workspaceId, callId),
       rested: (workspaceId, job) => this.jobs.rested(workspaceId, job),
     });
-    this.chats = new CoreChats(db, scopes, (scope, chatId) => this.chatFiles.forget(scope, chatId));
+    this.projects = new Projects({
+      db,
+      scopes,
+      forget: (scope, id) => this.memories.empty(scope, id),
+    });
+    this.chats = new CoreChats(db, scopes, async (scope, chatId) => {
+      await this.chatFiles.forget(scope, chatId);
+      await this.projects.release(scope, chatId);
+    });
     this.events = new EventHub(scopes, log);
     this.settings = new Settings(db, scopes, secrets);
     this.gate = new Gate({
@@ -170,6 +193,10 @@ export class NetroRuntime {
       pause,
       safety: () => this.plugins.use('safety'),
       describe: (scope, rule) => this.rules.describe(scope, rule),
+      ...(product.forbid && {
+        forbid: async (scope: Scope, action: Action) =>
+          product.forbid!({ scope, action, ...(await this.projects.around(scope)) }),
+      }),
     });
     this.costs = new Costs(db, scopes);
     this.jobs = new Jobs({
@@ -184,8 +211,14 @@ export class NetroRuntime {
       framework: () => this.plugins.use('framework'),
       oneAtATime: product.oneAtATime ?? false,
       halt: (jobId) => this.folders.stop(jobId),
+      projects: this.projects,
     });
-    this.memories = new Memories({ db, scopes, plugins: () => this.plugins });
+    this.memories = new Memories({
+      db,
+      scopes,
+      plugins: () => this.plugins,
+      projects: this.projects,
+    });
     this.backups = new BackupService({
       db,
       folder: options.folder,

@@ -26,8 +26,21 @@ type Prices = { [key: string]: Price };
 
 const keyOf = (pluginId: string, model: string) => `${pluginId}/${model}`;
 const dollars = (amount: number) => `$${amount.toFixed(2)}`;
-const costOf = (price: Price, inputTokens: number, outputTokens: number) =>
-  (inputTokens * price.input + outputTokens * price.output) / 1_000_000;
+
+interface Used {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+}
+
+function costOf(price: Price, used: Used): number {
+  const { inputTokens, outputTokens, cacheReadTokens = 0, cacheWriteTokens = 0 } = used;
+  const { input, output, cacheRead = input, cacheWrite = input } = price;
+  const plain = Math.max(0, inputTokens - cacheReadTokens - cacheWriteTokens);
+  const read = plain * input + cacheReadTokens * cacheRead + cacheWriteTokens * cacheWrite;
+  return (read + outputTokens * output) / 1_000_000;
+}
 
 function limit(cap: number | null): number | null {
   if (cap !== null && !(Number.isFinite(cap) && cap >= 0)) {
@@ -95,7 +108,7 @@ export class Costs {
             model: request.model,
             inputTokens,
             outputTokens,
-            cost: price ? costOf(price, inputTokens, outputTokens) : null,
+            cost: price ? costOf(price, part) : null,
             at: new Date().toISOString(),
           })
           .execute();
@@ -179,7 +192,7 @@ export class Costs {
     const prices = await this.prices(workspaceId);
     return rows.map((row) => {
       const price = row.cost === null ? prices[keyOf(row.pluginId, row.model)] : undefined;
-      return price ? { ...row, cost: costOf(price, row.inputTokens, row.outputTokens) } : row;
+      return price ? { ...row, cost: costOf(price, row) } : row;
     });
   }
 
