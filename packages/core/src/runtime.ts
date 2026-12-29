@@ -330,12 +330,14 @@ export class NetroRuntime {
     this.scopes.check(scope);
     const forms: PluginForm[] = [];
     for (const status of this.status()) {
-      const manifest = this.manifest(status.id);
-      const { name, description, settings } = manifest;
+      const { manifest, bundled } = this.package(status.id);
+      const { name, description, version, settings } = manifest;
       forms.push({
         ...status,
         name,
         description,
+        version,
+        added: !bundled,
         ...(settings && {
           settings: { schema: settings, ...(await this.settings.form(scope, manifest)) },
         }),
@@ -353,9 +355,13 @@ export class NetroRuntime {
   }
 
   private manifest(pluginId: string): Manifest {
+    return this.package(pluginId).manifest;
+  }
+
+  private package(pluginId: string): PluginPackage {
     const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
     if (!found) throw new PluginFailure('not_found', 'That plugin does not exist.');
-    return found.manifest;
+    return found;
   }
 
   private asked(scope: Scope): Pick<Manage, 'change' | 'pass'> {
