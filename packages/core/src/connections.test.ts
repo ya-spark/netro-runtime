@@ -15,6 +15,27 @@ let folder: DataFolder;
 let runtime: NetroRuntime;
 let start: () => Promise<NetroRuntime>;
 
+/** On the web, and lets nobody in without a key. */
+const guarded: PluginPackage = {
+  bundled: true,
+  folder: tmpdir(),
+  manifest: {
+    id: 'guarded',
+    type: 'tools',
+    name: 'Guarded',
+    description: 'Needs a key',
+    author: { name: 'Test' },
+    version: '1.0.0',
+    runtime: '>=0.0.0',
+    interface: 1,
+    entry: { mcp: { url: 'http://127.0.0.1:9/mcp' } },
+    permissions: {},
+    signIn: { key: { name: 'Authorization', prefix: 'Bearer ' } },
+    tools: { look: { effect: 'read' } },
+    dataVersion: 1,
+  },
+};
+
 beforeEach(async () => {
   folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
   const packages = async (path: string) => {
@@ -26,6 +47,7 @@ beforeEach(async () => {
     startRuntime({
       folder,
       packages: [
+        guarded,
         ...(await packages('../test-plugins/good/')).filter((i) => i.manifest.type !== 'gateways'),
         ...(await packages('../../../plugins/')).filter((i) => i.manifest.type === 'gateways'),
       ],
@@ -137,4 +159,21 @@ test('a name never moves to another account when the first one stops working', a
   expect(after.map(({ name }) => name)).toContain('work_echo');
   expect(after.map(({ name }) => name)).not.toContain('echo');
   expect(after.map(({ name }) => name)).not.toContain('home_echo');
+});
+
+test('a service that needs a key shows its tools before it has one', async () => {
+  const found = async () =>
+    (await runtime.connections.list(person())).find(({ id }) => id === 'guarded')!;
+  const before = await found();
+  expect(before.tools.map(({ name }) => name)).toEqual(['look']);
+  expect(before.problem).toBeUndefined();
+  expect(before.signIn).toMatchObject({ kind: 'key', connected: false });
+
+  await runtime.connections.setKey(person(), 'guarded', ' my-key ');
+  expect((await found()).signIn).toMatchObject({ connected: true });
+  const [gateway] = await (await runtime.plugins.use('gateways')).list(person());
+  const { signInId } = gateway!.tools[0]!;
+  await expect(runtime.connections.keys('guarded', signInId!)).resolves.toEqual({
+    Authorization: 'Bearer my-key',
+  });
 });

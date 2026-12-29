@@ -149,8 +149,9 @@ export class Connections {
           ...(setupUrl && { setupUrl }),
         };
       }
-      if (spec && 'oauth' in spec) {
-        // It cannot be started before someone has signed in.
+      const isWeb = typeof manifest.entry !== 'string' && 'url' in manifest.entry.mcp;
+      if (spec && ('oauth' in spec || isWeb)) {
+        // It lets nobody in before someone has signed in.
         server.tools = Object.keys(manifest.tools ?? {}).map((name) => ({
           name,
           description: '',
