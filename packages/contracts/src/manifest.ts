@@ -77,6 +77,7 @@ const permissions = z.strictObject({
   files: z.array(z.strictObject({ path: text, write: z.boolean() })).optional(),
   commands: z.array(text).optional(),
   manage: z.boolean().optional(),
+  act: z.boolean().optional(),
 });
 
 const oauth = z.strictObject({
@@ -155,6 +156,11 @@ export interface Permissions {
   commands?: string[] | undefined;
   /** May ask the core to change the product itself, through `Core.manage`. */
   manage?: boolean | undefined;
+  /**
+   * For tools that say themselves what needs a person, through `Core.act`, such as a browser that
+   * shows what a form would send. The tool itself is then one that reads.
+   */
+  act?: boolean | undefined;
 }
 
 /** What `netro.plugin.json` holds. The core reads it without running any plugin code. */
@@ -233,8 +239,8 @@ const manifest = z
   })
   .superRefine(({ type, entry, permissions }, ctx) => {
     const isServer = typeof entry !== 'string';
-    // Tools that change the product need the core, which a server cannot reach, so they are code.
-    const own = type === 'tools' && !isServer && permissions.manage === true;
+    // These need the core, which a server cannot reach, so they are code.
+    const own = type === 'tools' && !isServer && (permissions.manage || permissions.act) === true;
     if ((type === 'tools') !== isServer && !own) {
       ctx.addIssue({
         code: 'custom',

@@ -263,8 +263,14 @@ class Work {
     try {
       result = (await run(edited === undefined ? this.action.details : edited, approved)) ?? null;
     } catch (error) {
+      const failure = toFailure(error);
+      if (again && (await this.isWaiting(failure))) {
+        // A step of it waits for a person. Nothing failed, and it is all done again after that.
+        await this.forget();
+        throw failure;
+      }
       // The same call cannot be tried again, because it may have done something before it failed.
-      return this.fail(toFailure(error), decidedBy, again);
+      return this.fail(failure, decidedBy, again);
     }
     result = this.core.redactor.cleanAll(result);
     await this.save({ state: 'done', result: JSON.stringify(result) });
@@ -383,10 +389,7 @@ class Work {
       cause: given.cause,
     });
     if (again) {
-      await this.core.db
-        .deleteFrom('calls')
-        .where((is) => is.and(this.place))
-        .execute();
+      await this.forget();
     } else {
       const result = JSON.stringify({ code, message: failure.message, retry: false });
       await this.save({ state: 'failed', result });
@@ -397,6 +400,25 @@ class Work {
 
   private isSame({ action, agentId }: Call): boolean {
     return action === this.content && agentId === (this.scope.agentId ?? null);
+  }
+
+  /** Whether something the same job asked for is what waits. A plugin's own word is not enough. */
+  private async isWaiting({ code, approvalId }: PluginFailure): Promise<boolean> {
+    const { agentId, jobId, workspaceId } = this.scope;
+    if (code !== 'needs_approval' || !approvalId || !agentId || !jobId) return false;
+    const found = await this.core.db
+      .selectFrom('calls')
+      .select('state')
+      .where((is) => is.and({ workspaceId, agentId, jobId, approvalId }))
+      .executeTakeFirst();
+    return found?.state === 'waiting';
+  }
+
+  private async forget(): Promise<void> {
+    await this.core.db
+      .deleteFrom('calls')
+      .where((is) => is.and(this.place))
+      .execute();
   }
 
   private find(): Promise<Call | undefined> {

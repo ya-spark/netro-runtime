@@ -137,6 +137,31 @@ test('keeps the wording of the rule that decided', async () => {
   expect(await history()).toEqual([['refused', { ruleId: 'r1', ruleText: words }]]);
 });
 
+test('a tool can ask about one step of its own, and goes on after the answer', async () => {
+  safety.decide.mockImplementation(async (_scope, { effect }) =>
+    effect === 'read' ? { answer: 'allow' } : { answer: 'ask', approvalId: 'approval-1' },
+  );
+  const look: Action = { ...send, name: 'browser.send_form', effect: 'read', targets: {} };
+  const both = () =>
+    gate.act('gateway', agent, 'call-1', look, () =>
+      gate.act('browser', agent, 'call-1', send, run),
+    );
+  await expect(both()).rejects.toMatchObject({
+    code: 'needs_approval',
+    approvalId: 'approval-1',
+  });
+  expect(await history()).toEqual([]);
+  await gate.answer(person, 'approval-1', 'allow');
+  expect(await both()).toBe('sent');
+  expect(await both()).toBe('sent');
+  expect(run).toHaveBeenCalledTimes(1);
+
+  // Only what really waits counts.
+  const claims = new PluginFailure('needs_approval', 'Wait.', { approvalId: 'made-up' });
+  const lie = gate.act('gateway', agent, 'call-2', look, () => Promise.reject(claims));
+  await expect(lie).rejects.not.toHaveProperty('approvalId', 'made-up');
+});
+
 const asked = async (action = send, callId = 'call-1', approvalId = 'approval-1') => {
   safety.decide.mockResolvedValue({ answer: 'ask', approvalId });
   await expect(act(action, callId)).rejects.toMatchObject({ code: 'needs_approval', approvalId });
