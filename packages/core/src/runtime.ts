@@ -39,6 +39,7 @@ import { Costs } from './services/costs.js';
 import { moveData } from './services/data-steps.js';
 import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
+import { Folders } from './services/folders.js';
 import { Gate } from './services/gate.js';
 import { Jobs } from './services/jobs.js';
 import { Learner } from './services/learner.js';
@@ -117,6 +118,8 @@ export class NetroRuntime {
   readonly files: PluginFiles;
   /** The files that agents write in chats. */
   readonly chatFiles: ChatFiles;
+  /** The folders on this computer that agents may use. */
+  readonly folders: Folders;
   /** What each job did on the way to its answer. */
   readonly trails: Trails;
   readonly events: EventHub;
@@ -140,6 +143,13 @@ export class NetroRuntime {
     const { scopes } = this;
     this.files = new PluginFiles(db, scopes, options.folder.files, 'core');
     this.chatFiles = new ChatFiles({ db, scopes, files: this.files, activity });
+    this.folders = new Folders({
+      db,
+      scopes,
+      activity,
+      gate: () => this.gate,
+      own: options.folder.root,
+    });
     this.trails = new Trails({
       db,
       log,
@@ -173,6 +183,7 @@ export class NetroRuntime {
       goOn: (workspaceId, jobId) => this.costs.goOn(workspaceId, jobId),
       framework: () => this.plugins.use('framework'),
       oneAtATime: product.oneAtATime ?? false,
+      halt: (jobId) => this.folders.stop(jobId),
     });
     this.memories = new Memories({ db, scopes, plugins: () => this.plugins });
     this.backups = new BackupService({
@@ -200,7 +211,7 @@ export class NetroRuntime {
       plugins: () => this.plugins,
       gate: () => this.gate,
       libraries: async (scope, ids) => (await product.libraries?.(scope, ids)) ?? [],
-      ownTool: (id, tool) => product.toolWords?.(id, tool),
+      ownTool: (id, tool) => this.folders.words(id, tool) ?? product.toolWords?.(id, tool),
     });
     this.connections = new Connections({
       db,
@@ -291,6 +302,7 @@ export class NetroRuntime {
     await this.replacer.stop();
     await this.learner.stop();
     this.trails.stop();
+    this.folders.stopAll();
     await this.plugins.stop();
   }
 
@@ -303,7 +315,9 @@ export class NetroRuntime {
     try {
       await this.activity.clearOld();
       await this.chats.clearOld();
-      await this.gate.forget(new Date(Date.now() - keepCalls).toISOString());
+      const before = new Date(Date.now() - keepCalls).toISOString();
+      await this.gate.forget(before);
+      await this.folders.forgetReads(before);
     } catch (error) {
       this.log('error', 'core', 'Could not clear old entries', {
         reason: (error as Error).message,
@@ -490,7 +504,7 @@ export class NetroRuntime {
     }
     if (used.type === 'gateways') {
       const own = this.options.product?.beside?.(calls as Gateways) ?? (calls as Gateways);
-      return this.chatFiles.beside(own) as Interfaces[T];
+      return this.folders.beside(this.chatFiles.beside(own)) as Interfaces[T];
     }
     if (used.type === 'agents') {
       // A plugin may look. Only a person says what an agent is and what it may reach.

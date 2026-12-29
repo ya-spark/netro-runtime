@@ -34,6 +34,8 @@ export interface JobsOptions {
   framework: () => Promise<Framework>;
   /** Whether each agent takes one job at a time. */
   oneAtATime: boolean;
+  /** Ends what a job is doing on the computer, such as a command. */
+  halt: (jobId: Id) => void;
 }
 
 /** How many tasks that ended are shown. */
@@ -377,7 +379,7 @@ export class Jobs {
       .execute();
     // One that has not begun starts with the new message.
     if (row.state === 'listed') return;
-    await (await this.options.framework()).redirect(own, jobId, message.id);
+    await this.interrupt(jobId, (framework) => framework.redirect(own, jobId, message.id));
     this.options.trails.turned(jobId);
     this.options.trails.follow(own, job);
   }
@@ -453,7 +455,7 @@ export class Jobs {
   async pause(scope: Scope, jobId: Id): Promise<void> {
     const { own, row } = await this.find(scope, jobId);
     refuseIfListed(row);
-    await (await this.options.framework()).pause(own, jobId);
+    await this.interrupt(jobId, (framework) => framework.pause(own, jobId));
   }
 
   async resume(scope: Scope, jobId: Id): Promise<void> {
@@ -473,7 +475,7 @@ export class Jobs {
       const now = await this.find(scope, jobId);
       if (now.row.state === 'listed') return this.end(workspaceId, row);
     }
-    await (await this.options.framework()).stop(own, jobId);
+    await this.interrupt(jobId, (framework) => framework.stop(own, jobId));
     await this.mark(workspaceId, jobId, 'ended');
   }
 
@@ -484,7 +486,7 @@ export class Jobs {
         const status = await framework.status(own, row.id);
         if (held && (status === 'running' || status === 'queued')) {
           await this.mark(workspaceId, row.id, 'paused');
-          await framework.pause(own, row.id);
+          await this.interrupt(row.id, () => framework.pause(own, row.id));
         } else if (!held) {
           await this.mark(workspaceId, row.id, 'open');
           await framework.resume(own, row.id);
@@ -499,6 +501,20 @@ export class Jobs {
     const listed = await this.rows(workspaceId, 'listed');
     for (const row of new Map(listed.map((row) => [`${row.workspaceId}/${row.agentId}`, row]))) {
       this.rested(row[1].workspaceId, job(row[1]));
+    }
+  }
+
+  /**
+   * The framework stops at once, but waits for an action that has begun. So the job is told first,
+   * and what it runs is ended just after. The other way round, it would go on with the next step.
+   */
+  private async interrupt(jobId: Id, stop: (framework: Framework) => Promise<void>): Promise<void> {
+    const stopped = stop(await this.options.framework());
+    const end = setTimeout(() => this.options.halt(jobId), 100);
+    try {
+      await stopped;
+    } finally {
+      clearTimeout(end);
     }
   }
 
