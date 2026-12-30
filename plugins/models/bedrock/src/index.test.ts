@@ -1,7 +1,7 @@
 import { crc32 } from 'node:zlib';
 import { fakeCore, pluginChecks } from '@netro-runtime/plugin-sdk/testing';
 import type { Json, ModelMessage, ModelPart, ToolInfo } from '@netro-runtime/plugin-sdk';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { bedrock } from './index.js';
 
 const CLAUDE = 'us.anthropic.claude-sonnet-5-6';
@@ -245,6 +245,63 @@ test('refuses a region that would send the key elsewhere', async () => {
   const { ask } = await start(server.request, SECRETS, { region: 'evil.example/us-east-1' });
   await expect(ask(CLAUDE, [say])).rejects.toMatchObject({ code: 'invalid' });
   expect(server.sent).toHaveLength(0);
+});
+
+afterEach(() => vi.unstubAllEnvs());
+function environment(set: Record<string, string>) {
+  const names = ['AWS_BEARER_TOKEN_BEDROCK', 'AWS_REGION', 'AWS_DEFAULT_REGION'];
+  names.push('AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN');
+  for (const name of names) vi.stubEnv(name, set[name] ?? '');
+}
+const own = { fromEnvironment: true };
+
+test('signs with the access key of the environment, only when told to', async () => {
+  const server = fake();
+  const access = { AWS_ACCESS_KEY_ID: 'AKIDEXAMPLE', AWS_SECRET_ACCESS_KEY: 'very-secret' };
+  environment({ ...access, AWS_REGION: 'ap-southeast-2' });
+  const { models, scope, ask } = await start(server.request, {}, own);
+  await models.list(scope);
+  expect(text(await ask(CLAUDE, [say]))).toBe('Hello there');
+  expect(server.sent).toHaveLength(3);
+  for (const { url, headers, body } of server.sent) {
+    expect(new URL(url).host).toMatch(/^bedrock(-runtime)?\.ap-southeast-2\.amazonaws\.com$/);
+    expect(headers.get('authorization')).toMatch(
+      /^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\/\d{8}\/ap-southeast-2\/bedrock\/aws4_request, /,
+    );
+    expect(JSON.stringify([url, [...headers], body])).not.toContain('very-secret');
+  }
+
+  // They are read again each time. This is how those of a sign-in with AWS come.
+  environment({ ...access, AWS_SESSION_TOKEN: 'for-now' });
+  await models.list(scope);
+  await ask(CLAUDE, [say]);
+  for (const { url, headers } of server.sent.slice(3)) {
+    expect(url).toContain('.us-east-1.');
+    expect(headers.get('x-amz-security-token')).toBe('for-now');
+  }
+  environment({ ...access, AWS_BEARER_TOKEN_BEDROCK: 'of-bedrock' });
+  await models.list(scope);
+  expect(server.sent.at(-1)!.headers.get('authorization')).toBe('Bearer of-bedrock');
+
+  const not = await start(server.request, {});
+  await expect(not.models.list(not.scope)).rejects.toThrow('Add your Bedrock API key');
+});
+
+test('says what is wrong with the keys of the environment', async () => {
+  environment({});
+  const none = await start(fake().request, SECRETS, own);
+  await expect(none.ask(CLAUDE, [say])).rejects.toThrow('no AWS keys in the environment');
+  environment({ AWS_ACCESS_KEY_ID: 'a', AWS_SECRET_ACCESS_KEY: 'b' });
+  let message = 'The security token included in the request is expired';
+  const { models, scope, ask } = await start(
+    async () => Response.json({ message }, { status: 403 }),
+    {},
+    own,
+  );
+  await expect(ask(CLAUDE, [say])).rejects.toThrow('have expired');
+  await expect(models.list(scope)).rejects.toThrow('have expired');
+  message = 'User: x is not authorized to perform: bedrock:ListFoundationModels';
+  await expect(models.list(scope)).rejects.toThrow('Allow bedrock:ListFoundationModels');
 });
 
 test('says clearly when there is no key, or a wrong one', async () => {

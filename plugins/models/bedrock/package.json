@@ -18,6 +18,7 @@
     "@netro-runtime/contracts": "0.1.0",
     "@netro-runtime/plugin-sdk": "0.1.0",
     "ai": "^7.1.18",
-    "@ai-sdk/amazon-bedrock": "^5.0.171"
+    "@ai-sdk/amazon-bedrock": "^5.0.171",
+    "aws4fetch": "^1.0.20"
   }
 }
