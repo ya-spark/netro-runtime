@@ -22,14 +22,17 @@
         "writeOnly": true,
         "help": "https://console.aws.amazon.com/bedrock/home?region=us-east-1#/api-keys"
       },
+      "fromEnvironment": {
+        "type": "boolean",
+        "title": "Use the AWS keys from the environment variables",
+        "default": false
+      },
       "region": {
         "type": "string",
-        "title": "AWS region",
-        "default": "us-east-1"
+        "title": "AWS region (us-east-1 if this is empty)"
       }
     },
-    "required": ["apiKey"],
-    "help": "In the Bedrock console, open API keys and make a long-term key. A short-term key stops after 12 hours and works only in the region where it was made. The region is us-east-1 unless you change it under Plugins."
+    "help": "In the Bedrock console, open API keys and make a long-term key. A short-term key stops after 12 hours and works only in the region where it was made. The region is us-east-1 unless you change it under Plugins. Or use the access key that is in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY on this computer, with the region in AWS_REGION."
   },
   "dataVersion": 1
 }
