@@ -40,3 +40,5 @@ npm run check
 ```
 
 That builds everything and runs the lint rules and tests. [`runtime-alone.mjs`](packages/core/test-programs/runtime-alone.mjs) is the smallest product on the runtime: it starts it, makes an agent and answers an approval. To write a plugin, start with the [plugin SDK](packages/plugin-sdk/README.md).
+
+Copyright (c) 2026 Yaseen M. All rights reserved.

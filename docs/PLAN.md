@@ -150,6 +150,6 @@ Step 1 can be stopped after any item, and leaves `netrobot` better either way. B
 
 Each has a suggestion, which is used until Yaseen decides.
 
-1. **When does `netro-runtime` become public, under MIT like `netrobot`?** Private for now. Suggested: before the first public release of `netrobot`, so that its users can read all the code they run. The code that moves is already public under MIT, so this gives nothing new away. MIT also allows use in a private product, which Netro Code is.
+1. **Under which licence is `netro-runtime`?** Decided on 30 December 2026: it is proprietary, like every other Netro repo. The repo itself is public since that day.
 2. **Do the packages go on npm under the names they have now?** Suggested: yes, `@netro-runtime/core` and so on. On 29 December 2026 that name was not in use on npm, but `@netro` seems to be taken by someone else. Yaseen has to make the npm account.
 3. **Does the user choose the framework for each agent, or one for all?** Suggested: one for all, as now.
