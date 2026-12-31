@@ -166,3 +166,42 @@ test('what a provider had kept is counted at its own price', async () => {
   // 0.4 for what is new, 0.16 and 0.5 for what was kept, and 0.2 for the answer.
   expect((await runtime.costs.summary(person())).total).toBeCloseTo(1.26);
 });
+
+test('auto uses one model for the whole of a task, by how hard it is', async () => {
+  const used: string[] = [];
+  let says = 'strong';
+  const model = { local: true, tools: true };
+  const metered = () =>
+    runtime.costs.meter('some-models', {
+      health: async () => ({ ok: true }),
+      features: async () => [],
+      list: async () => [
+        { ...model, id: 's', name: 'S', contextTokens: 9, level: 'light' as const },
+        { ...model, id: 'm', name: 'M', contextTokens: 8, suggested: true },
+        { ...model, id: 'l', name: 'L', contextTokens: 7, level: 'strong' as const },
+      ],
+      async *run(_scope, { model, messages }) {
+        used.push(model);
+        if (messages[0]?.role === 'system') yield { type: 'text', text: says };
+        yield { type: 'end', reason: 'done', inputTokens: 1, outputTokens: 1 };
+      },
+    });
+  const work = async (jobId?: string) => {
+    const scope = runtime.scopes.make({
+      workspaceId: 'home',
+      agentId: 'a',
+      ...(jobId !== undefined && { jobId }),
+    });
+    const messages = [{ role: 'user' as const, text: 'Plan the move' }];
+    await Array.fromAsync(metered().run(scope, { model: 'auto', messages, tools: [] }));
+    return used.splice(0);
+  };
+  expect(await work('one')).toEqual(['s', 'l']);
+  says = 'light';
+  expect(await work('one')).toEqual(['l']);
+  expect(await work('two')).toEqual(['s', 's']);
+  says = 'I cannot say';
+  expect(await work('three')).toEqual(['s', 'm']);
+  expect(await work()).toEqual(['m']);
+  expect((await metered().list(person())).at(-1)).toMatchObject({ id: 'auto', contextTokens: 7 });
+});

@@ -8,6 +8,7 @@ import {
   type PluginPackage,
   readPackages,
 } from '@netro-runtime/core';
+import { groupName, placesLine, usualMemory } from '@netro-runtime/contracts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 
@@ -236,4 +237,16 @@ test('a product stands around the tools of the runtime itself', async () => {
     .execute();
   // The gate is behind it, so what it adds is not what was done.
   expect(row!.result).not.toContain('noted');
+});
+
+test('a product says what goes in a memory, and a group can be a long path', () => {
+  const place = { kind: 'agent' as const, agentIds: [] };
+  const places = [
+    { id: 'shared', name: 'Shared', kind: 'shared' as const, agentIds: [] },
+    { ...place, id: 'n', name: 'Netro', about: 'all about the user', usual: true },
+  ];
+  expect(usualMemory(places).id).toBe('n');
+  expect(placesLine(places, 'n')).toContain('- "Netro": all about the user');
+  const path = 'Clients / Acme Manufacturing / Billing contacts';
+  expect(groupName(path, [])).toBe(path);
 });

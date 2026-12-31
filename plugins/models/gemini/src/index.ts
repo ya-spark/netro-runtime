@@ -72,6 +72,8 @@ export function gemini(request: typeof fetch = (...args) => fetch(...args)) {
               contextTokens: model.inputTokenLimit ?? 128_000,
               ...priceOf(model.name.slice('models/'.length)),
               ...(model.name === 'models/gemini-3.8-flash' && { suggested: true }),
+              ...(model.name === 'models/gemini-3.5-flash-lite' && { level: 'light' }),
+              ...(model.name === 'models/gemini-4-argon' && { level: 'strong' }),
             }));
         },
         async connect(scope, model) {

@@ -34,6 +34,8 @@ export interface MemoriesOptions {
   projects: Projects;
   /** The only ones that the job of a scope may use, if there are fewer. */
   only?: (scope: Scope) => Promise<Id[] | undefined>;
+  /** Adds what a product says about them to an agent. It cannot add a memory. */
+  describe?: (scope: Scope, places: MemoryPlace[]) => Promise<MemoryPlace[]>;
 }
 
 /** Every item, page after page. */
@@ -87,11 +89,17 @@ export class Memories {
     if (agentId === undefined) return [];
     const { projectId } = await this.options.projects.around(scope);
     const only = await this.options.only?.(scope);
-    return (await this.list(scope)).filter(
+    const places = (await this.list(scope)).filter(
       ({ id, kind, agentIds }) =>
         (kind === 'project' ? id === projectId : agentIds.includes(agentId)) &&
         (only === undefined || only.includes(id)),
     );
+    const told = await this.options.describe?.(scope, places);
+    if (!told) return places;
+    return places.map((place) => {
+      const { about, usual } = told.find(({ id }) => id === place.id) ?? {};
+      return { ...place, ...(about !== undefined && { about }), ...(usual && { usual }) };
+    });
   }
 
   /** What was saved about the person themselves, newest first. */
