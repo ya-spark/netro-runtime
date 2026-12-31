@@ -71,6 +71,8 @@ export function claude(request: typeof fetch = (...args) => fetch(...args)) {
             contextTokens: model.max_input_tokens ?? 200_000,
             ...priceOf(model.id),
             ...(model.id === 'claude-sonnet-5-6' && { suggested: true }),
+            ...(/^claude-haiku-5-5(-\d{8})?$/.test(model.id) && { level: 'light' }),
+            ...(model.id === 'claude-opus-5-6' && { level: 'strong' }),
           }));
         },
         async connect(scope, model) {

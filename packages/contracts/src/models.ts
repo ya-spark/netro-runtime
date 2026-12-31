@@ -24,7 +24,12 @@ export interface ModelInfo {
   price?: Price;
   /** The one to start with, if the user has not chosen. */
   suggested?: boolean;
+  /** What "auto" uses for easy work, and for hard work. The suggested one does the rest. */
+  level?: 'light' | 'strong';
 }
+
+/** In `Agent.model`: whichever model of the plugin fits the task. */
+export const autoModel = 'auto';
 
 export interface ModelToolCall {
   id: string;

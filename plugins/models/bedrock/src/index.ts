@@ -72,6 +72,10 @@ export function bedrock(request: typeof fetch = (...args) => fetch(...args)) {
                 const id = closest(model, inferenceProfileSummaries);
                 if (!id || model.responseStreamingSupported === false) return [];
                 const price = family.price(model.modelId, id.startsWith('global.'));
+                const level = (['light', 'strong'] as const).find((one) => {
+                  const wanted = family.levels?.[one];
+                  return wanted && model.modelId.replace(/-\d{8}-v\d+(:\d+)?$/, '') === wanted;
+                });
                 return [
                   {
                     id,
@@ -81,6 +85,7 @@ export function bedrock(request: typeof fetch = (...args) => fetch(...args)) {
                     contextTokens: family.contextTokens(model.modelId),
                     ...(price && { price }),
                     ...(model.modelId === family.suggested && { suggested: true }),
+                    ...(level && { level }),
                   },
                 ];
               }),

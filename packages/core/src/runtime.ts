@@ -14,6 +14,7 @@ import {
   type Manage,
   type Manifest,
   type Memory,
+  type MemoryPlace,
   type Models,
   type Plugin,
   PluginFailure,
@@ -78,6 +79,8 @@ export interface Product {
    * nothing sensitive and nothing about the person is used from them either.
    */
   memories?(scope: Scope): Promise<Id[] | undefined>;
+  /** Says what goes in each memory of an agent, and which is the usual one for it. */
+  describeMemories?(scope: Scope, places: MemoryPlace[]): Promise<MemoryPlace[]>;
   /** Puts the product's own tools beside those of the gateways. They go through the gate too. */
   beside?(gateways: Gateways): Gateways;
   /**
@@ -252,6 +255,9 @@ export class NetroRuntime {
       plugins: () => this.plugins,
       projects: this.projects,
       ...(product.memories && { only: (scope) => product.memories!(scope) }),
+      ...(product.describeMemories && {
+        describe: (scope, places) => product.describeMemories!(scope, places),
+      }),
     });
     this.backups = new BackupService({
       db,

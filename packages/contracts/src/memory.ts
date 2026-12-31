@@ -36,6 +36,10 @@ export interface MemoryPlace {
   kind: 'shared' | 'agent' | 'named' | 'project';
   /** The agents that use it. For a project, any agent does while it works there. */
   agentIds: Id[];
+  /** What goes in it, in words for a model, if a product has its own. */
+  about?: string;
+  /** Where something goes when nobody says which memory. Without one, that is the shared one. */
+  usual?: boolean;
 }
 
 /** The id of the memory that an item is in. */
@@ -51,11 +55,12 @@ export const placeIn = ({
 
 /** Where something goes when nobody says which memory. */
 export const usualMemory = (places: MemoryPlace[]): MemoryPlace =>
-  places.find(({ kind }) => kind === 'shared') ?? places[0]!;
+  places.find(({ usual }) => usual) ?? places.find(({ kind }) => kind === 'shared') ?? places[0]!;
 
 /** Tells a model which memories an agent has, and what goes in each. */
 export function placesLine(places: MemoryPlace[], agentId: Id): string {
-  const what = ({ id, kind }: MemoryPlace) => {
+  const what = ({ id, kind, about }: MemoryPlace) => {
+    if (about !== undefined) return about;
     if (kind === 'shared') return 'facts about the user, for every agent';
     if (kind === 'project') return 'what is only about the project of this chat, for every agent';
     if (id === agentId) return 'how this one agent should do its work';
@@ -73,6 +78,8 @@ export function placesLine(places: MemoryPlace[], agentId: Id): string {
  * that memory always know it, not only when it fits the question.
  */
 export const aboutYou = 'About you';
+/** A group can be a path, such as "Clients / Acme / Billing". */
+export const longestGroup = 120;
 /** What a model calls it, as "you" would be the model itself. */
 export const aboutTheUser = 'About the user';
 const alsoAboutYou = ['about me', 'about user', 'user', 'personal', 'preferences'];
@@ -91,7 +98,7 @@ export function groupName(
   place?: Pick<MemoryItem, 'layer'>,
 ): string | undefined {
   if (typeof given !== 'string') return undefined;
-  const name = given.trim().replace(/\s+/g, ' ').slice(0, 40);
+  const name = given.trim().replace(/\s+/g, ' ').slice(0, longestGroup);
   if (name === '') return undefined;
   const lower = name.toLowerCase();
   if ([aboutYou, aboutTheUser].some((one) => one.toLowerCase() === lower)) return aboutYou;

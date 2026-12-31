@@ -17,6 +17,8 @@ export interface Family {
   toolsInOnePiece?: boolean;
   /** The one to start with. */
   suggested?: string;
+  /** Those for easy work and for hard work. */
+  levels?: { light: string; strong: string };
 }
 
 /** US dollars for a million tokens, input and output. Checked in December 2026. */
@@ -76,6 +78,7 @@ const claude: Family = {
   keeps: true,
   thinks: (id) => /^anthropic\.claude-[a-z]+-[5-9]/.test(id),
   suggested: 'anthropic.claude-sonnet-5-6',
+  levels: { light: 'anthropic.claude-haiku-5-5', strong: 'anthropic.claude-opus-5-6' },
 };
 
 const llama: Family = {
